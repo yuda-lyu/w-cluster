@@ -1,12 +1,12 @@
 {
   "name": "w-cluster",
-  "version": "1.0.86",
+  "version": "1.0.87",
   "main": "dist/w-cluster.umd.js",
   "dependencies": {
     "k-medoids": "^1.0.8",
     "ml-kmeans": "^7.0.1",
     "ml-pca": "^4.1.1",
-    "wsemi": "^1.9.86"
+    "wsemi": "^1.9.87"
   },
   "devDependencies": {
     "w-package-tools": "^1.1.32"
