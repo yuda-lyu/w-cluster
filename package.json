@@ -1,6 +1,6 @@
 {
   "name": "w-cluster",
-  "version": "1.0.92",
+  "version": "1.0.93",
   "main": "dist/w-cluster.umd.js",
   "dependencies": {
     "k-medoids": "^1.0.8",

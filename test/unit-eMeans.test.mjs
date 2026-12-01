@@ -9,6 +9,7 @@ import { newStats, centroidNorms, assignNearest, accumulateRows } from '../src/W
 import { makeRng, permutation, initRows, pickRows, nextUp, nextDown, splitClusters, flattenMat, epochSeed, centerColumns, MAX_ABS_VALUE } from '../src/WClusterUtil.mjs'
 import * as WUtil from '../src/WClusterUtil.mjs'
 import { kmeans } from 'ml-kmeans'
+import getOptReader from 'wsemi/src/getOptReader.mjs'
 
 
 //規格來源: Bessa et al., "e-means: outperforming k-means (in one-tenth the epochs)", arXiv:2611.09501(下稱論文)與
@@ -181,18 +182,8 @@ describe('e-means: 縮放律與排程(論文式5~7、參考實作base.py)', func
             { alpha0: 2 }, { alpha0: -1 }, { alpha0: 0 }, { alpha0: 'x' }, { alpha0: NaN },
             { batchLaw: 'foo' }, { batchLaw: 3 }, { batchLaw: {} },
             { unusedThreshold: -1 }, { unusedThreshold: 'x' }, { unusedThreshold: NaN },
-            { seed: 1.5 }, { seed: 'x' }, { seed: NaN }, { seed: true },
-            null, undefined, 'x', 5, [], { nEpochs: null, batchSize: null, alpha0: null, batchLaw: null, unusedThreshold: null },
-            //opt本身非一般物件(原型非Object.prototype/null)者整份視為未給(規格V4), 即使帶有看似有效之鍵
-            Object.assign(new Date(), { nEpochs: 2, batchSize: 7 }),
-            Object.assign(new Number(1), { nEpochs: 2 }),
-            Object.create({ nEpochs: 2 }),
-            new (class Opt {
-                constructor() {
-                    this.nEpochs = 2
-                    this.alpha0 = 0.3
-                }
-            })(),
+            //undefined、null視為未給(opt本身與各鍵; 含嚴格鍵seed)
+            null, undefined, { nEpochs: null, batchSize: null, alpha0: null, batchLaw: null, unusedThreshold: null, seed: null }, { seed: undefined },
         ]
         for (let o of bad) {
             let r = resolveRecipe(1000, 8, 16, o)
@@ -200,8 +191,8 @@ describe('e-means: 縮放律與排程(論文式5~7、參考實作base.py)', func
         }
     })
 
-    it('V4: opt為他realm之一般物件時照常讀取其鍵; opt判型即拋錯(已撤銷之Proxy)時整份視為未給, 不拋錯', function() {
-        //規格V4: opt須為一般物件(原型為Object.prototype或null), 以wsemi isPlainObj判定(含他realm之Object.prototype); 判型拋錯時一般之鍵依K3視為未給
+    it('V4: opt為他realm之一般物件、包裝一般物件之Proxy時照常讀取其鍵', function() {
+        //規格V4: opt須為一般物件(原型為Object.prototype或null), 以wsemi getOptReader判定(含他realm之Object.prototype)
         let base = resolveRecipe(1000, 8, 16, {})
         let want = resolveRecipe(1000, 8, 16, { nEpochs: 2, batchSize: 7 })
         assert.notDeepStrictEqual(want, base) //前提: 所給之鍵確實改變配方
@@ -210,19 +201,220 @@ describe('e-means: 縮放律與排程(論文式5~7、參考實作base.py)', func
         assert.deepStrictEqual(resolveRecipe(1000, 8, 16, foreign), want)
         //包裝一般物件之Proxy依其原型判定, 視為一般物件
         assert.deepStrictEqual(resolveRecipe(1000, 8, 16, new Proxy({ nEpochs: 2, batchSize: 7 }, {})), want)
-        //已撤銷之Proxy: 判型即拋錯, 整份視為未給(斷言不內插該值, 以免組訊息時拋錯)
-        let { proxy, revoke } = Proxy.revocable({ nEpochs: 2, batchSize: 7 }, {})
-        revoke()
-        let r = null
-        let threw = false
+    })
+
+    it('V4丙/K3例外: 有嚴格鍵(seed)之入口(parseOpt、resolveRecipe、emeans)對非一般物件之opt(含已撤銷之Proxy)拒收, 固定訊息; undefined、null視為未給', function() {
+        //規格§4 V4丙: K3例外之鍵以rd.strict讀, 故讀此類鍵之函數對非一般物件(判型為invalid、unreadable)之opt拒收, 不視為未給
+        let msg = 'invalid opt: must be a readable object'
+        let revObj = () => {
+            let p = Proxy.revocable({ nEpochs: 2, batchSize: 7 }, {})
+            p.revoke()
+            return p.proxy
+        }
+        let revFn = () => {
+            let p = Proxy.revocable(function() {}, {})
+            p.revoke()
+            return p.proxy
+        }
+        let nonPlain = [
+            ['Date', () => Object.assign(new Date(), { nEpochs: 2, batchSize: 7 })],
+            ['包裝物件', () => Object.assign(new Number(1), { nEpochs: 2 })],
+            ['繼承自他物件', () => Object.create({ nEpochs: 2 })],
+            ['類別實例', () => new (class Opt {
+                constructor() {
+                    this.nEpochs = 2
+                    this.alpha0 = 0.3
+                }
+            })()],
+            ['陣列', () => []],
+            ['字串', () => 'x'],
+            ['數字', () => 5],
+            ['布林', () => true],
+            ['函數', () => function() {}],
+            ['已撤銷之物件Proxy', revObj],
+            ['已撤銷之函數Proxy', revFn],
+            ['getPrototypeOf陷阱拋錯之Proxy', () => new Proxy({ nEpochs: 2 }, {
+                getPrototypeOf() {
+                    throw new Error('trap')
+                }
+            })],
+        ]
+        //拋出之訊息以固定字串比對, 不內插opt(已撤銷之Proxy於組訊息時會拋錯)
+        let msgOf = (fn) => {
+            try {
+                fn()
+                return null
+            }
+            catch (err) {
+                return err.message
+            }
+        }
+        let { X, n, d } = makeBlobs(3, 20, 4, 5, 0.5, 21)
+        for (let [name, mk] of nonPlain) {
+            assert.strictEqual(msgOf(() => parseOpt(mk())), msg, `parseOpt: ${name}`)
+            assert.strictEqual(msgOf(() => resolveRecipe(1000, 8, 16, mk())), msg, `resolveRecipe: ${name}`)
+            assert.strictEqual(msgOf(() => emeans(X, n, d, 3, mk())), msg, `emeans: ${name}`)
+        }
+        //未給(undefined、null)與一般物件不拒
+        assert.strictEqual(msgOf(() => parseOpt(undefined)), null)
+        assert.strictEqual(msgOf(() => parseOpt(null)), null)
+        assert.strictEqual(msgOf(() => emeans(X, n, d, 3, null)), null)
+        assert.strictEqual(msgOf(() => emeans(X, n, d, 3, {})), null)
+    })
+
+    it('K3例外: opt.seed給了而無效即拒(固定訊息, 不回顯值), undefined/null視為未給, 數字字串轉換後使用(K4)', function() {
+        //規格§11〈決定可重現性之opt比照〉: seed決定可重現性, 無效值若改為隨機初始化會使使用端誤以為可重現; 訊息依V19, 不回顯(V20)
+        let msg = 'invalid opt.seed: must be a safe integer'
+        let { X, n, d } = makeBlobs(3, 20, 4, 5, 0.5, 21)
+        let bad = [1.5, 'x', NaN, Infinity, -Infinity, true, false, [1], {}, new Number(1), 10n, '', ' ', '0x3', 2 ** 53, 'SECRET']
+        for (let [i, v] of bad.entries()) {
+            for (let [name, f] of [['parseOpt', () => parseOpt({ seed: v })], ['resolveRecipe', () => resolveRecipe(1000, 8, 16, { seed: v })], ['emeans', () => emeans(X, n, d, 3, { seed: v })]]) {
+                let m = null
+                try {
+                    f()
+                }
+                catch (err) {
+                    m = err.message
+                }
+                assert.strictEqual(m, msg, `${name}: bad[${i}]`)
+            }
+        }
+        //未給
+        assert.strictEqual(parseOpt({ seed: undefined }).seed, null)
+        assert.strictEqual(parseOpt({ seed: null }).seed, null)
+        assert.strictEqual(parseOpt({}).seed, null)
+        //有效: 整數與數字字串(含前後空白、負數), 以轉換後之數值使用; 0為有效
+        for (let [v, e] of [[7, 7], ['7', 7], [' 7 ', 7], ['-3', -3], [0, 0], ['0', 0], [9007199254740991, 9007199254740991]]) {
+            assert.strictEqual(parseOpt({ seed: v }).seed, e, `seed=${inspect(v)}`)
+        }
+        //有效之seed使結果可重現
+        let a = emeans(X, n, d, 3, { seed: '5', nEpochs: 2 })
+        let b = emeans(X, n, d, 3, { seed: 5, nEpochs: 2 })
+        assert.deepStrictEqual(Array.from(a.labels), Array.from(b.labels))
+    })
+
+    it('V4/V11: parseOpt只讀opt之自有屬性(不讀繼承自Object.prototype之鍵)且每鍵只讀一次; 某鍵讀取拋錯(存取器拋錯)時該鍵視為未給, 其餘鍵照常生效, 不拋錯', function() {
+        //規格V4: 只讀一般物件之自有屬性; V11: 每鍵只讀一次(快照), 讀取拋錯即無效, 一般之鍵依K3視為未給; 嚴格鍵seed之讀取拋錯則拒(§4 V4鍵層)
+        let keys = ['nEpochs', 'batchSize', 'alpha0', 'batchLaw', 'unusedThreshold', 'seed', 'init']
+        let valid = { nEpochs: 2.5, batchSize: 7, alpha0: 0.3, batchLaw: 'quality', unusedThreshold: 0.2, seed: 9, init: 'k-means++' }
+        let want = parseOpt(valid)
+        let def = parseOpt({})
+        for (let key of keys) {
+            assert.notStrictEqual(want[key], def[key], `前提: ${key}之有效值使解析結果不同於預設`)
+        }
+        //每鍵只讀一次: 以存取器計數
+        let cnt = {}
+        let o = {}
+        for (let key of keys) {
+            cnt[key] = 0
+            Object.defineProperty(o, key, {
+                enumerable: true,
+                get() {
+                    cnt[key] += 1
+                    return valid[key]
+                }
+            })
+        }
+        assert.deepStrictEqual(parseOpt(o), want)
+        for (let key of keys) {
+            assert.strictEqual(cnt[key], 1, `${key}之讀取次數`)
+        }
+        //某鍵讀取拋錯: 一般之鍵取預設、其餘鍵照常生效; 嚴格鍵seed則拒(固定訊息)
+        for (let key of keys) {
+            let t = { ...valid }
+            Object.defineProperty(t, key, {
+                enumerable: true,
+                get() {
+                    throw new Error('getter')
+                }
+            })
+            let r = null
+            let m = null
+            try {
+                r = parseOpt(t)
+            }
+            catch (err) {
+                m = err.message
+            }
+            if (key === 'seed') {
+                assert.strictEqual(m, 'invalid opt.seed: must be a safe integer', 'seed之存取器拋錯時拒收')
+            }
+            else {
+                assert.strictEqual(m, null, `${key}之存取器拋錯時parseOpt不得拋錯`)
+                assert.deepStrictEqual(r, { ...want, [key]: def[key] }, key)
+            }
+        }
+        //繼承自Object.prototype之鍵不讀(只讀自有屬性); 同步之區段內暫加不可列舉之屬性, 隨即移除
+        for (let key of keys) {
+            // eslint-disable-next-line no-extend-native -- 測試「不讀繼承鍵」須暫加於Object.prototype(不可列舉), 同步區段後即移除
+            Object.defineProperty(Object.prototype, key, { configurable: true, enumerable: false, writable: true, value: valid[key] })
+            let r
+            try {
+                r = parseOpt({})
+            }
+            finally {
+                delete Object.prototype[key]
+            }
+            assert.deepStrictEqual(r, def, `繼承之${key}`)
+        }
+    })
+
+    it('K3 opt.debug: parseOpt之鍵給了非預期之輸入且opt.debug為true時經opt.funLog輸出警告(固定詞彙: 只含鍵名、種類描述與所採之預設, 不含輸入值); 讀取拋錯之鍵亦警告; opt.debug非true或鍵有效時不警告', function() {
+        //規格K3〈opt.debug〉: 警告出口為opt.funLog(否則console.warn), 只含函數名、鍵名、種類描述與所採之預設, 不含傳入之值(K9); 同鍵每個行程只警告一次, 故每段先重設
+        let logs = []
+        let funLog = (msg, info) => {
+            logs.push({ msg, key: info.key, reason: info.reason })
+        }
+        getOptReader.resetWarned()
+        let r = parseOpt({ nEpochs: 'SECRET1', batchSize: 'SECRET2', alpha0: 'SECRET3', batchLaw: 'SECRET4', unusedThreshold: 'SECRET5', init: 'SECRET7', debug: true, funLog })
+        assert.deepStrictEqual(r, parseOpt({}))
+        assert.deepStrictEqual(logs.map((l) => l.msg), [
+            '[w-cluster e-means] invalid opt.nEpochs: must be a number greater than 0 and at most 1000, using default 5',
+            '[w-cluster e-means] invalid opt.batchSize: must be a positive integer, using default from the batch-size law',
+            '[w-cluster e-means] invalid opt.alpha0: must be a number greater than 0 and at most 1, using default from the step-size law',
+            `[w-cluster e-means] invalid opt.batchLaw: must be one of 'auto', 'throughput', 'quality', using default 'auto'`,
+            '[w-cluster e-means] invalid opt.unusedThreshold: must be a non-negative number, using default 0 if d <= 2, otherwise 0.1',
+            `[w-cluster e-means] invalid opt.init: must be one of 'random', 'k-means++', using default 'random'`,
+        ])
+        assert.ok(logs.every((l) => !l.msg.includes('SECRET') && l.reason === 'invalid'), '警告不得含輸入值')
+        //嚴格鍵seed給了無效值: 拒收(不警告、不回顯值)
+        getOptReader.resetWarned()
+        logs = []
+        let m = null
         try {
-            r = resolveRecipe(1000, 8, 16, proxy)
+            parseOpt({ seed: 'SECRET6', debug: true, funLog })
         }
         catch (err) {
-            threw = true
+            m = err.message
         }
-        assert.ok(!threw, '已撤銷之Proxy作為opt時不得拋錯')
-        assert.deepStrictEqual(r, base)
+        assert.strictEqual(m, 'invalid opt.seed: must be a safe integer')
+        assert.strictEqual(logs.length, 0)
+        //讀取拋錯之鍵: reason為unreadable
+        getOptReader.resetWarned()
+        logs = []
+        let t = { debug: true, funLog }
+        Object.defineProperty(t, 'alpha0', {
+            enumerable: true,
+            get() {
+                throw new Error('SECRET8')
+            }
+        })
+        parseOpt(t)
+        assert.deepStrictEqual(logs.map((l) => [l.key, l.reason]), [['alpha0', 'unreadable']])
+        //opt.debug須恰為true; 有效之鍵不警告
+        getOptReader.resetWarned()
+        logs = []
+        for (let debug of ['true', 1, false, null, undefined]) {
+            parseOpt({ nEpochs: 'x', debug, funLog })
+        }
+        parseOpt({ nEpochs: 3, batchSize: '8', alpha0: 0.5, batchLaw: 'quality', unusedThreshold: 0, seed: '-4', init: 'random', debug: true, funLog })
+        assert.strictEqual(logs.length, 0)
+    })
+
+    it('K4: parseOpt之數值鍵給數字字串時回傳轉換後之數值(非字串)', function() {
+        //resolveRecipe經Math.min等隱式轉換而看不出parseOpt是否已轉換, 故直接斷言parseOpt之回傳
+        let r = parseOpt({ nEpochs: '3', batchSize: ' 64 ', alpha0: '0.25', unusedThreshold: '0.2', seed: '7' })
+        assert.deepStrictEqual(r, { nEpochs: 3, batchSize: 64, alpha0: 0.25, batchLaw: 'auto', unusedThreshold: 0.2, seed: 7, init: 'random' })
     })
 
     it('K4: opt給數字字串時以轉換後之值使用', function() {
@@ -721,9 +913,9 @@ describe('e-means: init選項(預設隨機初始化, 可選貪婪k-means++初始
         for (let v of bad) {
             assert.strictEqual(parseOpt({ init: v }).init, 'random', `init=${inspect(v)}`)
         }
-        //opt本身非一般物件者整份視為未給(規格V4)
-        assert.strictEqual(parseOpt(Object.assign(new Date(), { init: 'k-means++' })).init, 'random')
-        assert.strictEqual(parseOpt(Object.create({ init: 'k-means++' })).init, 'random')
+        //opt本身非一般物件者拒收(有嚴格鍵seed, 規格V4丙; 見「V4丙/K3例外」案)
+        assert.throws(() => parseOpt(Object.assign(new Date(), { init: 'k-means++' })), { message: 'invalid opt: must be a readable object' })
+        assert.throws(() => parseOpt(Object.create({ init: 'k-means++' })), { message: 'invalid opt: must be a readable object' })
         assert.strictEqual(parseOpt(null).init, 'random')
         assert.strictEqual(parseOpt(undefined).init, 'random')
     })
@@ -1145,12 +1337,37 @@ describe('WCluster.cluster mode=e-means(API)', function() {
         assert.strictEqual(checked, 70)
     })
 
-    it('K3: kNumber非1..n之整數(含3.7、十六進位字串、數字包裝物件、BigInt)視為未給, 結果與kNumber為預設2完全相同; 資料僅1列時為1', async function() {
+    it('K3例外: kNumber給了而非1至n之整數(含3.7、十六進位字串、數字包裝物件、BigInt、n+1)即拒(固定訊息、不回顯值); undefined、null視為未給, 取預設2(資料僅1列時為1)', async function() {
+        //規格§11〈決定資料口徑之opt比照〉: kNumber決定分群數, 超範圍改用預設會靜默改變結果; 訊息依V19、不回顯(V20)
+        let msg = 'invalid opt.kNumber: must be an integer from 1 to the number of data rows'
+        let n = b.rows.length
         let base = await WCluster.cluster(b.rows, { ...opt, kNumber: 2 })
-        for (let bad of [0, -1, 1000, 'x', null, true, 3.7, '0x3', new Number(3), 3n, NaN, Infinity, '', ' ', [3], { a: 3 }]) {
-            let r = await WCluster.cluster(b.rows, { ...opt, kNumber: bad })
-            assert.deepStrictEqual(r, base, `kNumber=${inspect(bad)}`)
+        let msgOf = async (v) => {
+            try {
+                await WCluster.cluster(b.rows, { ...opt, kNumber: v })
+                return null
+            }
+            catch (err) {
+                return err.message
+            }
         }
+        for (let [i, bad] of [0, -1, n + 1, 1000, 'x', true, false, 3.7, '0x3', new Number(3), 3n, NaN, Infinity, '', ' ', [3], { a: 3 }, 'SECRET'].entries()) {
+            assert.strictEqual(await msgOf(bad), msg, `bad[${i}]`)
+        }
+        //未給: undefined、null取預設2
+        for (let v of [undefined, null]) {
+            assert.strictEqual(await msgOf(v), null)
+            assert.deepStrictEqual(await WCluster.cluster(b.rows, { ...opt, kNumber: v }), base)
+        }
+        let { kNumber, ...noK } = opt
+        assert.ok(kNumber === 4, '前提: opt之kNumber為4(與預設2不同)')
+        assert.deepStrictEqual(await WCluster.cluster(b.rows, noK), base)
+        //邊界: 1與n(資料列數)有效
+        let rOne = await WCluster.cluster(b.rows, { ...opt, kNumber: 1 })
+        assert.strictEqual(rOne.ginds.length, 1)
+        let rN = await WCluster.cluster(b.rows, { ...opt, kNumber: n })
+        assert.deepStrictEqual(rN.ginds.flat().sort((x, y) => x - y), Array.from({ length: n }, (v, i) => i))
+        //資料僅1列時未給取1(上限為n)
         let one = await WCluster.cluster([[1, 2, 3]], { mode: 'e-means', usePCA: false, seed: 1 })
         assert.deepStrictEqual(one.ginds, [[0]])
     })
@@ -1166,7 +1383,7 @@ describe('WCluster.cluster mode=e-means(API)', function() {
         assert.notDeepStrictEqual(r4, r3)
     })
 
-    it('K3/V4: opt本身非一般物件(Date、包裝物件、類別實例、繼承自非Object.prototype之物件)時e-means專屬選項視為未給', async function() {
+    it('V4丙: cluster有嚴格鍵(kNumber、seed), opt本身非一般物件(Date、包裝物件、類別實例、繼承自非Object.prototype之物件)時拒收, 不讀其鍵', async function() {
         let base = await WCluster.cluster(b.rows, { mode: 'e-means', kNumber: 4, usePCA: false, seed: 11 })
         class Opt {
             constructor() {
@@ -1180,9 +1397,15 @@ describe('WCluster.cluster mode=e-means(API)', function() {
         }
         let withProto = Object.create({ nEpochs: 1, batchSize: 1 })
         Object.assign(withProto, { mode: 'e-means', kNumber: 4, usePCA: false, seed: 11 })
-        for (let o of [new Opt(), withProto, Object.assign(new Date(), { mode: 'e-means', kNumber: 4, usePCA: false, seed: 11, nEpochs: 1, batchSize: 1 })]) {
-            let r = await WCluster.cluster(b.rows, o)
-            assert.deepStrictEqual(r, base)
+        for (let [name, o] of [['類別實例', new Opt()], ['繼承自非Object.prototype', withProto], ['Date', Object.assign(new Date(), { mode: 'e-means', kNumber: 4, usePCA: false, seed: 11, nEpochs: 1, batchSize: 1 })]]) {
+            let m = null
+            try {
+                await WCluster.cluster(b.rows, o)
+            }
+            catch (err) {
+                m = err.message
+            }
+            assert.strictEqual(m, 'invalid opt: must be a readable object', name)
         }
         //對照: 一般物件給了同樣之鍵則生效(結果不同於預設)
         let plain = await WCluster.cluster(b.rows, { mode: 'e-means', kNumber: 4, usePCA: false, seed: 11, nEpochs: 1, batchSize: 1 })
@@ -1190,7 +1413,7 @@ describe('WCluster.cluster mode=e-means(API)', function() {
     })
 
     it('V4: opt為他realm之一般物件時e-means專屬選項照常生效(結果同本realm之一般物件)', async function() {
-        //規格V4: 一般物件以wsemi isPlainObj判定, 他realm(vm新context、iframe)之Object.prototype亦屬之
+        //規格V4: 一般物件以wsemi getOptReader判定, 他realm(vm新context、iframe)之Object.prototype亦屬之
         let base = await WCluster.cluster(b.rows, { mode: 'e-means', kNumber: 4, usePCA: false, seed: 11 })
         let plain = await WCluster.cluster(b.rows, { mode: 'e-means', kNumber: 4, usePCA: false, seed: 11, nEpochs: 1, batchSize: 1 })
         assert.notDeepStrictEqual(plain, base) //前提: 所給之e-means選項確實改變結果
@@ -1200,21 +1423,93 @@ describe('WCluster.cluster mode=e-means(API)', function() {
         assert.deepStrictEqual(r, plain)
     })
 
-    it('既有mode不讀取e-means專屬之opt鍵(含拋錯之getter), 行為不變', async function() {
+    it('既有mode不讀取e-means專屬之opt鍵(含拋錯之getter, 讀取次數為0), 行為不變', async function() {
+        //讀取器(getOptReader)會吞下存取器之拋錯, 故另以讀取紀錄斷言「未讀取」
         let mat = [[40, 50, 60], [50, 70, 60], [80, 70, 90], [50, 60, 80]]
         for (let mode of ['k-means', 'k-medoids']) {
+            let reads = []
             let o = { mode, kNumber: 2, usePCA: false, seed: 0 }
             for (let key of ['nEpochs', 'batchSize', 'alpha0', 'batchLaw', 'unusedThreshold', 'init']) {
                 Object.defineProperty(o, key, {
                     enumerable: true,
                     get() {
+                        reads.push(key)
                         throw new Error('getter read')
                     }
                 })
             }
             let r = await WCluster.cluster(mat, o)
             assert.strictEqual(r.ginds.flat().length, 4, mode)
+            assert.deepStrictEqual(reads, [], `${mode}不得讀取e-means專屬之鍵`)
         }
+    })
+
+    it('V4/V11: mode為e-means時e-means專屬選項只讀opt之自有屬性(不讀繼承自Object.prototype之鍵)且每鍵只讀一次; 讀取拋錯(存取器拋錯)之鍵視為未給, 其餘鍵照常生效, 不拋錯', async function() {
+        //規格V4: 只讀一般物件之自有屬性; V11: 每鍵只讀一次, 讀取拋錯即無效(依K3視為未給)
+        let keys = ['nEpochs', 'batchSize', 'alpha0', 'batchLaw', 'unusedThreshold', 'init']
+        let valid = { nEpochs: 1, batchSize: 3, alpha0: 0.2, batchLaw: 'throughput', unusedThreshold: 2, init: 'k-means++' }
+        let base = await WCluster.cluster(b.rows, opt)
+        //前提: 各鍵單獨給有效值時結果皆不同於未給
+        for (let key of keys) {
+            let r = await WCluster.cluster(b.rows, { ...opt, [key]: valid[key] })
+            assert.notDeepStrictEqual(r, base, `前提: ${key}之有效值改變結果`)
+        }
+        //每鍵只讀一次: 以存取器計數, 結果同直接給值
+        let all = await WCluster.cluster(b.rows, { ...opt, ...valid })
+        let cnt = {}
+        let o = { ...opt }
+        for (let key of keys) {
+            cnt[key] = 0
+            Object.defineProperty(o, key, {
+                enumerable: true,
+                get() {
+                    cnt[key] += 1
+                    return valid[key]
+                }
+            })
+        }
+        assert.deepStrictEqual(await WCluster.cluster(b.rows, o), all)
+        for (let key of keys) {
+            assert.strictEqual(cnt[key], 1, `${key}之讀取次數`)
+        }
+        //某鍵讀取拋錯: 該鍵視為未給, 另一個有效之鍵照常生效
+        for (let key of keys) {
+            let other = key === 'nEpochs' ? { batchSize: 3 } : { nEpochs: 1 }
+            let want = await WCluster.cluster(b.rows, { ...opt, ...other })
+            let t = { ...opt, ...other }
+            Object.defineProperty(t, key, {
+                enumerable: true,
+                get() {
+                    throw new Error('getter')
+                }
+            })
+            let r = null
+            let threw = false
+            try {
+                r = await WCluster.cluster(b.rows, t)
+            }
+            catch (err) {
+                threw = true
+            }
+            assert.ok(!threw, `${key}之存取器拋錯時不得拋錯`)
+            assert.deepStrictEqual(r, want, key)
+        }
+        //繼承自Object.prototype之鍵不讀: 讀opt發生於cluster呼叫之同步區段, 呼叫後隨即移除暫加之不可列舉屬性再等結果
+        let inherited = await WCluster.cluster(b.rows, { ...opt, nEpochs: 1, batchSize: 3 })
+        assert.notDeepStrictEqual(inherited, base) //前提: 所加之鍵若被讀取即改變結果
+        let p
+        // eslint-disable-next-line no-extend-native -- 測試「不讀繼承鍵」須暫加於Object.prototype(不可列舉), 同步區段後即移除
+        Object.defineProperty(Object.prototype, 'nEpochs', { configurable: true, enumerable: false, writable: true, value: 1 })
+        // eslint-disable-next-line no-extend-native -- 同上
+        Object.defineProperty(Object.prototype, 'batchSize', { configurable: true, enumerable: false, writable: true, value: 3 })
+        try {
+            p = WCluster.cluster(b.rows, { ...opt })
+        }
+        finally {
+            delete Object.prototype.nEpochs
+            delete Object.prototype.batchSize
+        }
+        assert.deepStrictEqual(await p, base)
     })
 
     it('資料偏移量遠大於分散度時結果不變(置中): 平移1e8之資料與原資料得到相同分群', async function() {

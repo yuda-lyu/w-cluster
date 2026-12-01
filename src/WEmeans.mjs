@@ -48,7 +48,7 @@
  */
 import isenum from 'wsemi/src/isenum.mjs'
 import iseint from 'wsemi/src/iseint.mjs'
-import isPlainObj from 'wsemi/src/isPlainObj.mjs'
+import getOptReader from 'wsemi/src/getOptReader.mjs'
 import { newStats, centroidNorms, assignNearest, accumulateRows } from './WClusterNearest.mjs'
 import { epochSeed, makeRng, permutation, initRows, pickRows, initKMeansPP, splitClusters } from './WClusterUtil.mjs'
 
@@ -91,6 +91,9 @@ const BATCH_LAW_NAMES = ['auto', 'throughput', 'quality']
 const INIT_NAMES = ['random', 'k-means++']
 
 const DEFAULT_EPOCHS = 5 //參考實作預設nepochs=5(e_means.py:165)
+
+//opt之讀取器(wsemi getOptReader)之標籤, 用於opt.debug之警告前綴
+const OPT_TAG = 'w-cluster e-means'
 
 
 /**
@@ -207,42 +210,42 @@ function resolveBatchLaw(batchLaw, d) {
 
 
 /**
- * 以opt之數值鍵取值: 未給(undefined/null)或非預期(不符chk之有效數字, 含超出範圍)皆取預設; 有效時以轉換後之數值為準
- */
-function optNum(v, def, chk) {
-    if (v === undefined || v === null) {
-        return def
-    }
-    return isenum(v, chk) ? Number(v) : def
-}
-
-
-function optInt(v, def, chk) {
-    if (v === undefined || v === null) {
-        return def
-    }
-    return iseint(v, chk) ? Number(v) : def
-}
-
-
-/**
- * 解析並檢測e-means之選項(輸入規格K3: 非預期之輸入視為未給, 改用預設, 不報錯)
+ * 解析並檢測e-means之選項(輸入規格V4、V5、V11、K3、K4: 以wsemi getOptReader讀取, 非預期之輸入視為未給, 改用預設, 不報錯)
+ *
+ * opt須為一般物件(原型為Object.prototype或null, 含他realm之Object.prototype), 只讀其自有屬性且每鍵只讀一次; undefined、null視為未給;
+ * seed為K3例外之鍵(決定可重現性, 規格§11), 以rd.strict讀: 給了而無效即拋'invalid opt.seed: must be a safe integer'(不回顯值), 讀取拋錯亦同; 故opt非一般物件(陣列、Date、包裝物件、類別實例、繼承自他物件者、已撤銷之Proxy等)時
+ * 拋'invalid opt: must be a readable object'(拒收, 規格V4丙); 其餘之鍵依K3, 非預期之輸入與讀取拋錯(存取器拋錯)視為未給而取預設, 不報錯; 數值鍵通過檢測後以轉換後之數值為準(K4);
+ * opt.debug為true時, 非預期之鍵另輸出警告(有opt.funLog則交之, 否則console.warn; 只含鍵名、種類描述與所採之預設, 不含輸入值; 同鍵每個行程一次)
  *
  * @param {Object} opt 輸入設定物件
  * @returns {Object} 回傳已解析之選項{ nEpochs, batchSize, alpha0, batchLaw, unusedThreshold, seed, init }, 未給者batchSize、alpha0、unusedThreshold為null(由規則或維度決定), seed為null(隨機), init預設'random'
  */
 function parseOpt(opt) {
-    //opt本身須為一般物件(原型為Object.prototype或null, 含他realm之Object.prototype; 以wsemi isPlainObj判定), 其他(陣列、Date、包裝物件、類別實例)與判型即拋錯者(已撤銷之Proxy)整份視為未給(規格V4)
-    let o = isPlainObj(opt) ? opt : {}
-    let batchLaw = BATCH_LAW_NAMES.includes(o.batchLaw) ? o.batchLaw : 'auto'
+    let rd = getOptReader(OPT_TAG, opt)
+
+    //seed, 嚴格讀取置於最前(opt非一般物件時先拒收)
+    let seed = rd.strict('seed', null, (x) => iseint(x), 'a safe integer')
+
+    //num, 數值鍵: 須為通過isenum(v, chk)之有效數字(數字或數字字串, 含超出範圍者為非預期), 未給或非預期取def, 有效時以轉換後之數值為準
+    let num = (key, def, chk, desc, defDesc) => {
+        let v = rd(key, null, (x) => isenum(x, chk), desc, defDesc)
+        return v === null ? def : Number(v)
+    }
+
+    //int, 整數鍵: 須為通過iseint(v, chk)之整數(數字或數字字串), 未給或非預期取null, 有效時以轉換後之數值為準
+    let int = (key, chk, desc, defDesc) => {
+        let v = rd(key, null, (x) => iseint(x, chk), desc, defDesc)
+        return v === null ? null : Number(v)
+    }
+
     return {
-        nEpochs: optNum(o.nEpochs, DEFAULT_EPOCHS, { gt: 0, max: 1000 }),
-        batchSize: optInt(o.batchSize, null, { min: 1 }),
-        alpha0: optNum(o.alpha0, null, { gt: 0, max: 1 }),
-        batchLaw,
-        unusedThreshold: optNum(o.unusedThreshold, null, { min: 0 }),
-        seed: optInt(o.seed, null),
-        init: INIT_NAMES.includes(o.init) ? o.init : 'random', //非'random'與'k-means++'者視為未給(K3)
+        nEpochs: num('nEpochs', DEFAULT_EPOCHS, { gt: 0, max: 1000 }, 'a number greater than 0 and at most 1000', String(DEFAULT_EPOCHS)),
+        batchSize: int('batchSize', { min: 1 }, 'a positive integer', 'from the batch-size law'),
+        alpha0: num('alpha0', null, { gt: 0, max: 1 }, 'a number greater than 0 and at most 1', 'from the step-size law'),
+        batchLaw: rd('batchLaw', 'auto', (v) => BATCH_LAW_NAMES.includes(v), `one of 'auto', 'throughput', 'quality'`, `'auto'`),
+        unusedThreshold: num('unusedThreshold', null, { min: 0 }, 'a non-negative number', '0 if d <= 2, otherwise 0.1'),
+        seed: seed === null ? null : Number(seed),
+        init: rd('init', 'random', (v) => INIT_NAMES.includes(v), `one of 'random', 'k-means++'`, `'random'`), //非'random'與'k-means++'者視為未給(K3)
     }
 }
 
@@ -373,7 +376,7 @@ function applyEma(C, usage, sums, counts, k, d, alpha) {
  * @param {Number} [opt.alpha0] 輸入初始EMA步長，須為(0,1]之數值，未給時依步長律決定
  * @param {String} [opt.batchLaw='auto'] 輸入批次律字串，可為'auto'、'throughput'、'quality'，'auto'於維度不大於16時用quality否則用throughput，預設'auto'
  * @param {Number} [opt.unusedThreshold] 輸入群復活門檻tau，須為不小於0之數值，0為不復活，未給時維度不大於2為0、否則為0.1
- * @param {Number} [opt.seed] 輸入整數seed，給定則結果可重現，未給時隨機
+ * @param {Number} [opt.seed] 輸入安全整數(數字或數字字串)seed，給定則結果可重現，未給(undefined、null)時隨機；給了而無效即拋'invalid opt.seed: must be a safe integer'(K3例外，不改為隨機)；opt本身非一般物件(含已撤銷之Proxy)時拋'invalid opt: must be a readable object'
  * @param {String} [opt.init='random'] 輸入初始化方式字串，可為'random'(論文作法，不放回隨機取k列)或'k-means++'(貪婪k-means++，本庫新增之選項，初始化之距離計算次數累加於stats.dist)，其餘值視為未給，預設'random'；給了initRows或initCentroids時以其為準
  * @param {Int32Array} [opt.initRows] 輸入初始中心所取之列索引(長度k)，未給時依seed不放回隨機取(與Lloyd對照組共用initRows之結果)
  * @param {Float64Array} [opt.initCentroids] 輸入初始中心(k*d)，給定則優先於initRows
@@ -387,6 +390,7 @@ function emeans(X, n, d, k, opt = {}) {
     if (!Number.isInteger(k) || k < 1 || k > n) {
         throw new Error('invalid k: must be an integer from 1 to n')
     }
+    //opt非一般物件時由resolveRecipe(parseOpt之嚴格鍵seed)拒收, 其後之stats、initCentroids、initRows(內部選項)沿用既有讀法
     let recipe = resolveRecipe(n, d, k, opt)
     let stats = (opt && opt.stats) ? opt.stats : newStats()
     let seed = recipe.seed === null ? Math.floor(Math.random() * 4294967296) : recipe.seed

@@ -8,7 +8,7 @@ import { spawnSync } from 'child_process'
 
 const root = path.resolve('.')
 const outRoot = path.join(root, 'test', '_tmp', 'mut-eMeans')
-const testFiles = ['unit-eMeans.test.mjs']
+const testFiles = ['unit-eMeans.test.mjs', 'unit-optRead.test.mjs']
 
 const M = [
     ['M01-revival-disabled', 'WEmeans.mjs', '&& tau > 0) {', '&& tau > 1e9) {'],
@@ -33,7 +33,7 @@ const M = [
     ['M17-flatten-validate', 'WClusterUtil.mjs', 'if (!isenum(v)) {', 'if (false) {'],
     ['M18-flatten-convert', 'WClusterUtil.mjs', 'let x = Number(v)', "let x = typeof v === 'string' ? 0 : v"],
     ['M19-mode-whitelist', 'WClusterMat.mjs', "mode !== 'k-means' && mode !== 'e-means') {", "mode !== 'k-means') {"],
-    ['M20-kNumber-default', 'WClusterMat.mjs', 'iseint(kRaw, { min: 1, max: n })', 'isFinite(kRaw)'],
+    ['M20-kNumber-check', 'WClusterCore.mjs', '(v) => iseint(v, { min: 1, max: n })', '() => true'],
     ['M21-lloyd-mean', 'WClusterLloyd.mjs', 'C[o + t] = sums[o + t] / nj', 'C[o + t] = sums[o + t] / (nj + 1)'],
     ['M22-epoch-shuffle-seed', 'WEmeans.mjs', 'permutation(n, makeRng(epochSeed(seed, e)))', 'permutation(n, makeRng(Math.floor(Math.random() * 4294967296)))'],
     ['M23-last-labels', 'WEmeans.mjs', 'labels[rowsView[i]] = bLabel[i]', 'labels[i] = bLabel[i]'],
@@ -41,31 +41,30 @@ const M = [
     ['M25-check-every', 'WEmeans.mjs', 'const CHECK_UNUSED_EVERY = 5', 'const CHECK_UNUSED_EVERY = 7'],
     ['M26-kpp-trials', 'WClusterUtil.mjs', 'let nTrials = 2 + Math.floor(Math.log(k))', 'let nTrials = 2'],
     ['M27-flatten-rowlen', 'WClusterUtil.mjs', 'if (row.length !== d) {', 'if (false) {'],
-    ['M28-opt-validate', 'WEmeans.mjs', 'return isenum(v, chk) ? Number(v) : def', 'return Number(v)'],
+    ['M28-opt-validate', 'WEmeans.mjs', '(x) => isenum(x, chk)', '() => true'],
     ['M29-lloyd-split', 'WClusterLloyd.mjs', 'if (nEmpty > 0) {', 'if (false) {'],
-    ['M31-default-k', 'WClusterMat.mjs', ': Math.min(2, n)', ': 1'],
+    ['M31-default-k', 'WClusterMat.mjs', 'let k = Math.min(kNumber, n)', 'let k = kNumber'],
     ['M32-unvisited-label', 'WClusterMat.mjs', 'labels[rows[i]] = lab[i]', 'labels[rows[i]] = 0'],
     ['M33-revival-every6', 'WEmeans.mjs', 'const CHECK_UNUSED_EVERY = 5', 'const CHECK_UNUSED_EVERY = 6'],
     ['M34-donor-weight', 'WClusterUtil.mjs', 'Math.log(weight[j]) - Math.log(-Math.log(u))', 'Math.log(Math.sqrt(weight[j])) - Math.log(-Math.log(u))'],
     ['M35-ignore-initrows', 'WEmeans.mjs', 'C = pickRows(X, d, opt.initRows)', 'C = pickRows(X, d, initRows(n, k, seed + 1))'],
     ['M36-no-center', 'WClusterMat.mjs', '    centerColumns(X, n, d)', '    void 0'],
     ['M37-no-bound', 'WClusterUtil.mjs', 'if (x > MAX_ABS_VALUE || x < -MAX_ABS_VALUE) {', 'if (false) {'],
-    ['M38-parseopt-plain', 'WEmeans.mjs', 'let o = isPlainObj(opt) ? opt : {}', "let o = (typeof opt === 'object' && opt !== null && !Array.isArray(opt)) ? opt : {}"],
-    ['M39-core-mode-gate', 'WClusterCore.mjs', "if (mode === 'e-means' && isPlainObj(opt)) {", 'if (isPlainObj(opt)) {'],
-    ['M40-kRaw', 'WClusterMat.mjs', "let kRaw = get(opt, 'kNumberRaw', undefined)", 'let kRaw = undefined'],
+    ['M38-parseopt-plain', 'WEmeans.mjs', 'let rd = getOptReader(OPT_TAG, opt)', "let rd = getOptReader(OPT_TAG, (typeof opt === 'object' && opt !== null && !Array.isArray(opt)) ? { ...opt } : opt)"],
+    ['M39-core-mode-gate', 'WClusterCore.mjs', "if (mode === 'e-means') {", 'if (true) {'],
     ['M41-flatten-alloc-guard', 'WClusterUtil.mjs', "throw new Error('invalid data: must be small enough to be processed in memory')", "throw err"],
     ['M42-init-copy', 'WEmeans.mjs', 'let init = C.slice()', 'let init = new Float64Array(C.length)'],
-    ['M30-seed-parse', 'WClusterMat.mjs', "seed = (seed !== null && seed !== undefined && iseint(seed)) ? Number(seed) : null", 'seed = null'],
+    ['M30-seed-strict', 'WClusterCore.mjs', "rd.strict('seed', null, (x) => iseint(x), 'a safe integer')", "rd('seed', null, (x) => iseint(x), 'a safe integer')"],
     //opt.init(貪婪k-means++初始化)與其單一擁有者initKMeansPP
-    ['M43-init-default', 'WEmeans.mjs', "? o.init : 'random', //非'random'與'k-means++'者視為未給(K3)", "? o.init : 'k-means++', //非'random'與'k-means++'者視為未給(K3)"],
+    ['M43-init-default', 'WEmeans.mjs', "rd('init', 'random',", "rd('init', 'k-means++',"],
     ['M44-init-names', 'WEmeans.mjs', "const INIT_NAMES = ['random', 'k-means++']", "const INIT_NAMES = ['random', 'k-means++', 'kmeans++']"],
     ['M45-init-ignored', 'WEmeans.mjs', "else if (recipe.init === 'k-means++') {", 'else if (false) {'],
     ['M46-init-over-initrows', 'WEmeans.mjs', 'else if (opt && opt.initRows instanceof Int32Array && opt.initRows.length === k) {', "else if (recipe.init !== 'k-means++' && opt && opt.initRows instanceof Int32Array && opt.initRows.length === k) {"],
     ['M47-init-seed', 'WEmeans.mjs', 'C = initKMeansPP(X, n, d, k, seed, stats)', 'C = initKMeansPP(X, n, d, k, seed + 1, stats)'],
     ['M48-init-stats', 'WEmeans.mjs', 'C = initKMeansPP(X, n, d, k, seed, stats)', 'C = initKMeansPP(X, n, d, k, seed, newStats())'],
     ['M49-recipe-init', 'WEmeans.mjs', '        init: o.init,', "        init: 'random',"],
-    ['M50-core-init', 'WClusterCore.mjs', "init: get(opt, 'init', null),", 'init: null,'],
-    ['M51-mat-init', 'WClusterMat.mjs', "'unusedThreshold', 'init'], (key) => {", "'unusedThreshold'], (key) => {"],
+    ['M50-core-init', 'WClusterCore.mjs', "init: rd.read('init'),", 'init: undefined,'],
+    ['M51-mat-init', 'WClusterMat.mjs', "'unusedThreshold', 'init', 'debug', 'funLog'], (key) => {", "'unusedThreshold', 'debug', 'funLog'], (key) => {"],
     ['M52-kpp-target', 'WClusterUtil.mjs', 'let target = rng.random() * acc', 'let target = rng.random()'],
     ['M53-kpp-greedy', 'WClusterUtil.mjs', 'if (s < bestPot || bestRow < 0) {', 'if (s > bestPot) {'],
     ['M54-kpp-min-closest', 'WClusterUtil.mjs', 'let m = dd < closest[i] ? dd : closest[i]', 'let m = dd'],
@@ -75,9 +74,32 @@ const M = [
     ['M57-kpp-first-fixed', 'WClusterUtil.mjs', 'let first = rng.randInt(n)', 'let first = 0'],
     ['M58-kpp-zero-acc', 'WClusterUtil.mjs', 'if (acc <= 0) {', 'if (false) {'],
     ['M59-kpp-overflow-guard', 'WClusterUtil.mjs', 'if (s < bestPot || bestRow < 0) {', 'if (s < bestPot) {'],
-    //opt本身之一般物件判定改用wsemi isPlainObj(2026-12-01): 兩個呼叫點各改回舊之自寫判定(只認本realm之Object.prototype或null, 判型拋錯即拋出), 須被殺
-    ['M60-parseopt-old-plain', 'WEmeans.mjs', 'let o = isPlainObj(opt) ? opt : {}', "let o = (typeof opt === 'object' && opt !== null && [Object.prototype, null].includes(Object.getPrototypeOf(opt))) ? opt : {}"],
-    ['M61-core-old-plain', 'WClusterCore.mjs', "if (mode === 'e-means' && isPlainObj(opt)) {", "if (mode === 'e-means' && typeof opt === 'object' && opt !== null && [Object.prototype, null].includes(Object.getPrototypeOf(opt))) {"],
+    //opt之讀取經wsemi getOptReader(2026-12-02, 第795項; 取代2026-12-01之isPlainObj閘門): 讀取器改回以[[Get]]自讀(讀繼承鍵、存取器拋錯外拋、非一般物件照讀、無rd.strict之固定訊息)、或改讀非一般物件之複本, 須被殺
+    ['M60-parseopt-self-reader', 'WEmeans.mjs', 'let rd = getOptReader(OPT_TAG, opt)', "let rd = Object.assign((key, def, check) => { let v = (opt !== null && opt !== undefined) ? opt[key] : undefined; return (v !== undefined && v !== null && check(v) === true) ? v : def }, { strict: (key, def, check) => { let v = (opt !== null && opt !== undefined) ? opt[key] : undefined; if (v === undefined || v === null) { return def } if (check(v) === true) { return v } throw new Error('x') } })"],
+    ['M61-core-direct-read', 'WClusterCore.mjs', "nEpochs: rd.read('nEpochs'),", 'nEpochs: (opt || {}).nEpochs,'],
+    //Core(有嚴格鍵kNumber、seed): 嚴格讀取、seed僅k-means與e-means讀取、檢測與轉換、mode/useMethod/funDist/usePCA之檢測與警告、debug與funLog之轉傳
+    ['M62-core-kNumber-strict', 'WClusterCore.mjs', "Number(rd.strict('kNumber'", "Number(rd('kNumber'"],
+    ['M63-core-seed-mode-gate', 'WClusterCore.mjs', "if (mode === 'k-means' || mode === 'e-means') {", 'if (true) {'],
+    ['M64-core-reader-plain', 'WClusterCore.mjs', "let rd = getOptReader('w-cluster cluster', opt)", "let rd = getOptReader('w-cluster cluster', (typeof opt === 'object' && opt !== null && !Array.isArray(opt)) ? { ...opt } : opt)"],
+    ['M65-core-debug-forward', 'WClusterCore.mjs', 'debug: rd.debug,', 'debug: false,'],
+    ['M66-parseopt-int-convert', 'WEmeans.mjs', 'return v === null ? null : Number(v)', 'return v'],
+    ['M67-parseopt-num-convert', 'WEmeans.mjs', 'return v === null ? def : Number(v)', 'return v === null ? def : v'],
+    ['M68-parseopt-debug-defdesc', 'WEmeans.mjs', "'a number greater than 0 and at most 1000', String(DEFAULT_EPOCHS)", "'a number greater than 0 and at most 1000', 'none'"],
+    ['M69-core-funlog-forward', 'WClusterCore.mjs', 'funLog: rd.funLog,', 'funLog: null,'],
+    ['M70-parseopt-seed-strict', 'WEmeans.mjs', "rd.strict('seed', null, (x) => iseint(x), 'a safe integer')", "rd('seed', null, (x) => iseint(x), 'a safe integer')"],
+    ['M71-parseopt-seed-convert', 'WEmeans.mjs', 'seed: seed === null ? null : Number(seed),', 'seed: seed,'],
+    ['M72-core-seed-convert', 'WClusterCore.mjs', 'seed = v === null ? null : Number(v)', 'seed = v'],
+    ['M73-core-mode-check', 'WClusterCore.mjs', '(v) => MODES.includes(v)', '() => true'],
+    ['M74-core-usemethod-check', 'WClusterCore.mjs', "(v) => v === 'fasterPAM' || v === 'simple'", '() => true'],
+    ['M75-core-fundist-check', 'WClusterCore.mjs', "rd('funDist', null, isfun,", "rd('funDist', null, () => true,"],
+    ['M76-core-usepca-check', 'WClusterCore.mjs', "rd('usePCA', true, isbol,", "rd('usePCA', true, () => true,"],
+    ['M77-core-ncomp-check', 'WClusterCore.mjs', "rd('nCompNIPALS', 2, isnum,", "rd('nCompNIPALS', 2, () => true,"],
+    //PCA(無嚴格鍵): 非一般物件整份視為未給、鍵之檢測
+    ['M78-pca-reader-plain', 'WPCAMat.mjs', "let rd = getOptReader('w-cluster PCA', opt)", "let rd = getOptReader('w-cluster PCA', (typeof opt === 'object' && opt !== null && !Array.isArray(opt)) ? { ...opt } : opt)"],
+    ['M79-pca-scale-check', 'WPCAMat.mjs', "rd('scale', true, isbol,", "rd('scale', true, () => true,"],
+    ['M80-pca-ncomp-check', 'WPCAMat.mjs', "rd('nCompNIPALS', 2, isnum,", "rd('nCompNIPALS', 2, () => true,"],
+    //kEmeans轉傳debug、funLog給選項解析
+    ['M81-mat-debug-keys', 'WClusterMat.mjs', "'unusedThreshold', 'init', 'debug', 'funLog'], (key) => {", "'unusedThreshold', 'init'], (key) => {"],
 ]
 
 fs.rmSync(outRoot, { recursive: true, force: true })

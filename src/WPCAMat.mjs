@@ -5,6 +5,7 @@ import isearr from 'wsemi/src/isearr.mjs'
 import isbol from 'wsemi/src/isbol.mjs'
 import isnum from 'wsemi/src/isnum.mjs'
 import cint from 'wsemi/src/cint.mjs'
+import getOptReader from 'wsemi/src/getOptReader.mjs'
 import { PCA } from 'ml-pca'
 
 
@@ -15,18 +16,16 @@ function WPCAMat(data, opt = {}) {
         throw new Error('data is not eff. array')
     }
 
-    //scale
-    let scale = get(opt, 'scale')
-    if (!isbol(scale)) {
-        scale = true //true: divide by the standard deviation
-    }
+    //rd, opt之讀取器(wsemi getOptReader, 規格V4、V11、K3): 只讀一般物件之自有屬性, 每鍵只讀一次, 讀取拋錯(存取器拋錯)之鍵與非預期之輸入視為未給而取預設;
+    //本入口無K3例外之嚴格鍵, 故opt為非一般物件(陣列、函數、Date、類別實例、已撤銷之Proxy等)時整份視為未給(規格V4丙), 不拒收;
+    //opt.debug為true時非預期之輸入另經opt.funLog(否則console.warn)輸出警告(固定詞彙, 不含輸入值)
+    let rd = getOptReader('w-cluster PCA', opt)
 
-    //nCompNIPALS
-    let nCompNIPALS = get(opt, 'nCompNIPALS')
-    if (!isnum(nCompNIPALS)) {
-        nCompNIPALS = 2 //with NIPALS. 指定PCA降維后的特徵數, 也就是降維后的維度
-    }
-    nCompNIPALS = cint(nCompNIPALS)
+    //scale, true: divide by the standard deviation
+    let scale = rd('scale', true, isbol, 'a boolean', 'true')
+
+    //nCompNIPALS, with NIPALS. 指定PCA降維后的特徵數, 也就是降維后的維度
+    let nCompNIPALS = cint(rd('nCompNIPALS', 2, isnum, 'a number', '2'))
 
     //n
     let n = size(get(data, 0, []))

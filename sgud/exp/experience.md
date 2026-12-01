@@ -66,3 +66,23 @@
 - 單一判定套到兩個呼叫點(Core閘門、`parseOpt`), 各加一個「改回舊之自寫判定」之變異(M60、M61), 以證兩點皆接上新判定.
 - eslint(專案設定)要求單引號: `vm.runInNewContext` 之程式字串外層用單引號、內層用雙引號.
 - wsemi 1.9.90 → 1.9.91: 本庫用到之wsemi函數(`dtpick`、`isbol`、`isnum`、`isearr`、`iseobj`、`cint`、`isfun`、`iseint`、`isenum`)之相對import遞移封閉集41檔兩版逐位相同, 新增者只有 `isPlainObj` 與其內部 `_plainKind`; 本庫不用wsemi之fs寫入類函數, 該版之破壞性變更(寫入類拒收以分隔字元結尾之路徑等)無站點.
+
+## 2026-12-02 opt之讀取改經wsemi `getOptReader`(第795項)
+
+- **先問既有測試釘住了什麼再決定範圍**: 規格V4丙要求非一般物件之opt整份視為未給,但既有測試「K3/V4: opt本身非一般物件…」以「結果等於 `{ mode: 'e-means', kNumber: 4, … }` 之基準」釘住「非一般物件之opt其共用鍵(`mode`、`kNumber`、`usePCA`、`seed`)照讀」. 全面改 `rd` 讀鍵會使它紅,且屬任務〈不得改變〉之未列處置,故只對 `rd.opt === 'unreadable'`(判型即拋錯)整份視為未給,其餘沿用lodash `get`,其餘列待裁示. 動工前先Grep釘住被改之物之測試(skill validate Step 2 第6點)才看得到.
+- **`getOptReader` 把已撤銷之函數Proxy歸 `'invalid'`(非 `'unreadable'`)**: `typeof` 為 `'function'` 而不經陷阱,與類別實例、Date同類. 入口以 `rd.opt === 'unreadable'` 判者涵蓋已撤銷之物件Proxy與 `getPrototypeOf` 陷阱拋錯之Proxy,但涵蓋不到已撤銷之函數Proxy; 後者之lodash `get` 仍拋TypeError. 無法以 `getOptReader` 單獨區分「已撤銷之函數Proxy」與「一般之非一般物件」,故非自寫判型不可解,列待裁示(state 已知缺口①).
+- **上輪報告稱 `emeans`/`resolveRecipe`/`parseOpt` 對已撤銷之Proxy取預設,實測 `emeans` 仍拋TypeError**(`emeans` 於 `resolveRecipe` 之後讀 `opt.stats`): 上輪之測試只測 `resolveRecipe`. 「已撤銷之Proxy」類須逐一測全部讀opt之入口(輸入空間表: 入口 × opt狀態),不只測被改之函數.
+- **讀取器吞掉存取器之拋錯,使「以拋錯之getter偵測是否被讀」之測試失效**: 既有「既有mode不讀取e-means專屬之opt鍵」以拋錯之getter為偵測,改經 `rd.read` 後即使被讀也不拋錯而照綠(變異M39「拿掉 `mode === 'e-means'` 閘門」因而存活); 改為getter記錄讀取(`reads.push(key)`)並斷言未讀取後,M39被殺. 同形: 要證「每鍵只讀一次」亦以getter計數,不以拋錯.
+- **測「只讀自有屬性」須暫加不可列舉屬性於 `Object.prototype`**: 只有一般物件之繼承鍵來源是 `Object.prototype`(其餘繼承者屬非一般物件). 於同步區段內 `defineProperty`(`enumerable: false`)後隨即 `delete`(`finally`); API層之 `cluster()` 於呼叫之同步區段內即讀完opt(含e-means整段計算),故呼叫後隨即移除、再 `await`. eslint之 `no-extend-native` 以單行 `eslint-disable-next-line` 並註理由.
+- **`getOptReader` 之 `opt.debug` 警告同 tag 同 key 每行程一次**: 測試警告前先 `getOptReader.resetWarned()`; 警告訊息之每鍵描述與預設描述寫成固定詞彙,以變異(改預設描述)證測試真的比對全文.
+- **L3對拍之語料自帶非決定性**: 首版語料含無效 `seed`(e-means改用隨機初始化),新舊差4案實為舊版對舊版亦不同; 先以「舊版跑兩次須0差異」之負對照發現,改語料後0差. 對拍之語料各案須先確認舊版自身可重現.
+- 變異表隨程式碼改寫: 舊錨點(`isPlainObj(opt)`、`optNum` 之回傳式)消失,SKIP者須逐項改新錨點; 閘門變異若與讀取器之語意重疊(`rd.opt === 'object'` 與 `rd.read` 對非一般物件回 `undefined` 等價)會成為等價變異,先簡化程式(Core之 `ev` 正規化對下游等價,已刪)而不補測.
+
+## 2026-12-02 最末輪: opt全面經 `getOptReader`、`kNumber`/`seed` 列K3例外(第795項主控裁定)
+
+- **「有嚴格鍵之入口」要逐入口判定,且與讀取條件有關**: Core讀 `kNumber`(所有mode)即有嚴格鍵,故 `cluster` 對非一般物件之opt一律拒收; `seed` 只在 `k-means`/`e-means` 才讀(k-medoids不使用,等同未宣告之鍵),讀取條件寫在同一處(`if (mode === 'k-means' || mode === 'e-means')`),k-medoids 之無效 seed 不拒、存取器不被觸發(測試以讀取次數0斷言). `PCA` 無嚴格鍵 → 視為未給. `parseOpt` 之 `seed` 嚴格 → `resolveRecipe`/`emeans` 亦拒收非一般物件,上輪「`emeans` 對已撤銷之Proxy取預設」之處置因此被取代(`emeans` 內之 `unreadable` 守門已刪).
+- **新舊行為差異先以探測實測再寫README**: 修前 `k-means`/`k-medoids` 對 `kNumber` 之 `3.7` 取整為4、`'0x3'` 當3、`'x'`/`true` 改用2、`> n` 拋函式庫自己之訊息; `e-means` 一律改用2; `k-means` 之 `seed` 為數字字串 `'7'` 或 `NaN` 時函式庫以原生錯誤失敗(`this.randomGenerator is not a function`). 凡寫進〈Breaking changes〉之「原本如何」皆來自對改前 `src` 之實跑,不憑讀碼推論.
+- **`kEmeans` 之 `kNumberRaw`、自有之 `seed` 檢測因Core已嚴格檢測而成冗餘,連同變異一併移除**(同一鍵單一解讀): `k = Math.min(kNumber, n)`(未給之預設2於資料僅1列時為1). 留著只會有兩處不同步之判準.
+- **測試以第三方函式庫為中介時,暫加 `Object.prototype` 之繼承鍵會被該函式庫讀走**: 驗「只讀自有屬性」時對 `seed` 暫加繼承值,`ml-kmeans` 於其自建之選項物件讀到該繼承值而失敗(非本庫所讀); 改以只經本庫程式碼之 `e-means` 驗該鍵.
+- **對拍語料之非決定性來源**: 無效或 `null` 之 `seed`(e-means改隨機初始化)使舊版對舊版即不同,語料中之此類案先移除、改由單元測試驗; 對拍同時以兩個基準(前輪成果、HEAD)各跑一次,「非改變處置之案」對兩者皆須逐位相同.
+- **K4 轉換之變異存活之因**: `batchSize` 經 `Math.min` 等隱式轉換,`resolveRecipe` 之結果看不出 `parseOpt` 是否已轉換; 原先由 `seed` 之斷言附帶殺死,`seed` 改走嚴格讀取後該變異存活——補直接斷言 `parseOpt` 之回傳值型別.

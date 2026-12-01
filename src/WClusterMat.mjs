@@ -5,7 +5,6 @@ import values from 'lodash-es/values.js'
 import isnum from 'wsemi/src/isnum.mjs'
 import isfun from 'wsemi/src/isfun.mjs'
 import cint from 'wsemi/src/cint.mjs'
-import iseint from 'wsemi/src/iseint.mjs'
 import kmeds from 'k-medoids'
 import { kmeans } from 'ml-kmeans'
 import { fasterpam, first_k } from './k-medoids/index.mjs'
@@ -139,20 +138,14 @@ async function kEmeans(data, kNumber, opt = {}) {
     //置中: 距離以 |c|^2 - 2x·c 比較, 偏移量遠大於分散度時會抵銷有效位數(平移不改變點間距離, 故不影響分群定義)
     centerColumns(X, n, d)
 
-    //kNumber須為1至n之整數(數字或數字字串, 轉換後之值才使用), 非預期之輸入視為未給, 改用預設2(僅1列時為1);
-    //優先取WClusterCore轉傳之原始輸入kNumberRaw(Core對所有mode先做isnum/cint轉換, 會把3.7、'0x3'當成可用之數字)
-    let kRaw = get(opt, 'kNumberRaw', undefined)
-    if (kRaw === undefined) {
-        kRaw = kNumber
-    }
-    let k = (kRaw !== null && kRaw !== undefined && iseint(kRaw, { min: 1, max: n })) ? Number(kRaw) : Math.min(2, n)
+    //kNumber已由WClusterCore以嚴格讀取檢測為1至n之整數並轉為數值(給了而無效即拒), 未給時為預設2, 資料僅1列時以n為上限
+    let k = Math.min(kNumber, n)
 
-    //seed須為整數, 非預期之輸入視為未給(隨機初始化)
+    //seed已由WClusterCore以嚴格讀取檢測為安全整數並轉為數值, 未給時為null(隨機初始化)
     let seed = get(opt, 'seed', null)
-    seed = (seed !== null && seed !== undefined && iseint(seed)) ? Number(seed) : null
 
     let optE = { seed }
-    each(['nEpochs', 'batchSize', 'alpha0', 'batchLaw', 'unusedThreshold', 'init'], (key) => {
+    each(['nEpochs', 'batchSize', 'alpha0', 'batchLaw', 'unusedThreshold', 'init', 'debug', 'funLog'], (key) => {
         optE[key] = get(opt, key, null)
     })
     let stats = newStats()

@@ -20,6 +20,20 @@ To view some examples for more understanding, visit examples:
 
 > **cluster with web worker:** [ex-cluster-webworker.html](https://yuda-lyu.github.io/w-cluster/examples/ex-cluster-webworker.html) [[source code](https://github.com/yuda-lyu/w-cluster/blob/master/docs/examples/ex-cluster-webworker.html)] * WebWorkers(from blob) does not support IE11.
 
+## Breaking changes
+
+#### Next release: how `opt` is read and checked (`WCluster.cluster`, `WCluster.PCA`)
+Every key of `opt` is now read with wsemi `getOptReader` (the state of `opt` itself is judged by it, there are no hand-written type checks): only the **own properties of a plain object** (prototype `Object.prototype` or `null`, the `Object.prototype` of another realm included) are read, **each key once**. `undefined` and `null` mean "not given".
+- **`kNumber` and `seed` are now checked strictly (given but invalid is rejected, no longer replaced by a default).**
+  - `kNumber` fixes the number of clusters: it must be an integer (number or numeric string) from 1 to the number of data rows, otherwise the promise is rejected with `invalid opt.kNumber: must be an integer from 1 to the number of data rows`. Before, `mode: 'e-means'` silently replaced every invalid value by 2, and `'k-means'`/`'k-medoids'` rounded `3.7` to 4, read `'0x3'` as 3, replaced `'x'` or `true` by 2 and failed with the message of the underlying library for a value that was too large or not positive.
+  - `seed` fixes reproducibility (`mode: 'k-means'` or `'e-means'`; `'k-medoids'` does not use it and does not read it): it must be a safe integer (number or numeric string, converted before use), otherwise the promise is rejected with `invalid opt.seed: must be a safe integer`. Before, `'e-means'` silently fell back to a random start, and `'k-means'` handed the value to the underlying library as it was (a numeric string such as `'7'` or `NaN` made it fail with the library's own message).
+  - The messages never contain the given value.
+- **`WCluster.cluster` rejects an `opt` that is not a plain object** (an array, a function, a class instance, a `Date`, an object that only inherits its keys, a revoked `Proxy`, a `Proxy` whose `getPrototypeOf` trap throws, a string or a number, ...) with `invalid opt: must be a readable object`. Before, the keys of such an object were read as they were (and a revoked `Proxy` made the call fail with the native `TypeError`). `undefined` and `null` are still accepted as "not given".
+- **`WCluster.PCA` treats an `opt` that is not a plain object as not given** (every key takes its default, no error), because it has no key that must be checked strictly.
+- The other keys (`mode`, `usePCA`, `nCompNIPALS`, `funDist`, `useMethod`, `scale` and the e-means options) keep their checks and defaults (an unexpected value is treated as not given). New: a key whose getter throws is treated as not given instead of making the call reject, and a key that is only inherited (for example added to `Object.prototype`) is no longer read.
+- **`opt.debug` / `opt.funLog` (new):** when `opt.debug` is exactly `true`, every key that was given an unexpected value is reported once per process through `opt.funLog(message, { fn, reason, key })` (or `console.warn` when no `funLog` is given); the message only names the function, the key, the expected kind and the default used, never the value. `WCluster.cluster` forwards `debug` and `funLog` to the e-means option parser.
+- Unchanged: the result for every valid input.
+
 ## Installation
 
 ### Using npm(ES6 module):
@@ -294,13 +308,13 @@ let res3 = await WCluster.cluster(mat, { mode: 'e-means', kNumber: 2, usePCA: fa
 | option | default | meaning |
 |---|---|---|
 | `nEpochs` | 5 | passes over the data (may be fractional, e.g. 2.6; 0 < nEpochs <= 1000) |
-| `seed` | random | integer seed, the result is reproducible when given |
+| `seed` | random | safe integer seed (number or numeric string), the result is reproducible when given; a given but invalid value is rejected (see "Breaking changes") |
 | `batchSize`, `alpha0` | scaling laws | batch size and initial EMA step; leave unset to use the paper's laws |
 | `batchLaw` | `'auto'` | `'auto'`, `'throughput'` or `'quality'`; `'auto'` uses `'quality'` (batches about 8 times smaller) when the dimension is at most 16 |
 | `unusedThreshold` | 0.1 (0 when d <= 2) | revival threshold; 0 turns revival off |
 | `init` | `'random'` | initial centroids: `'random'` (the paper's way, k rows drawn without replacement) or `'k-means++'` (greedy k-means++, see "Initialisation" below); any other value is treated as not given |
 
-Notes: the elements of `data` must be valid numbers (numbers or numeric strings) with an absolute value of at most 1e100, otherwise the promise is rejected with a message such as `invalid data[1][2]: must be a valid number` (the position only, never the value); an option with an unexpected value is treated as not given and the default is used (for example a `kNumber` that is not an integer from 1 to the number of rows becomes 2). The e-means options are read only when `opt` is a plain object, judged by wsemi `isPlainObj` (its prototype is `Object.prototype` or `null`, the `Object.prototype` of another realm such as a `vm` context included); for any other `opt` (a class instance, a `Date`, an object that only inherits the keys) they take their defaults. The data are centered column by column before clustering (distances are unchanged), so a large common offset does not cost precision. The default PCA pre-processing (`usePCA: true`) is the existing one and does its own input checks (for example it does not accept numeric strings); pass `usePCA: false` to cluster the raw values.
+Notes: the elements of `data` must be valid numbers (numbers or numeric strings) with an absolute value of at most 1e100, otherwise the promise is rejected with a message such as `invalid data[1][2]: must be a valid number` (the position only, never the value); an e-means option with an unexpected value is treated as not given and the default is used, except `kNumber` (an integer from 1 to the number of rows) and `seed` (a safe integer), which are rejected when given but invalid. All options are read with wsemi `getOptReader`: only the own properties of a plain object are read, each key once (a plain object has the prototype `Object.prototype` or `null`, the `Object.prototype` of another realm such as a `vm` context included); any other `opt` (a class instance, a `Date`, an object that only inherits the keys, a revoked `Proxy`) is rejected, and a key whose getter throws is treated as not given (rejected for `kNumber` and `seed`). The data are centered column by column before clustering (distances are unchanged), so a large common offset does not cost precision. The default PCA pre-processing (`usePCA: true`) is the existing one and does its own input checks (for example it does not accept numeric strings); pass `usePCA: false` to cluster the raw values.
 
 ##### Initialisation: `init: 'random'` (default) or `init: 'k-means++'`
 
