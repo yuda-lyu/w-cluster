@@ -9,9 +9,9 @@ import isnum from 'wsemi/src/isnum.mjs'
 import isearr from 'wsemi/src/isearr.mjs'
 import iseobj from 'wsemi/src/iseobj.mjs'
 import cint from 'wsemi/src/cint.mjs'
+import isPlainObj from 'wsemi/src/isPlainObj.mjs'
 import WPCAMat from './WPCAMat.mjs'
 import WClusterMat from './WClusterMat.mjs'
-import { isPlainObject } from './WClusterUtil.mjs'
 
 
 function getEffKeys(ltdt) {
@@ -92,7 +92,7 @@ async function WClusterCore(data, opt = {}) {
     //e-means專用選項(僅於mode為'e-means'且opt為一般物件時讀取, 其他mode不讀取以維持其行為不變; 由WClusterMat/WEmeans檢測, 非預期之輸入視為未給)
     //kNumberRaw為kNumber之原始輸入(上方之isnum/cint轉換對所有mode沿用既有行為, e-means另依規格檢測原始輸入)
     let optEmeans = {}
-    if (mode === 'e-means' && isPlainObject(opt)) {
+    if (mode === 'e-means' && isPlainObj(opt)) {
         optEmeans = {
             kNumberRaw: get(opt, 'kNumber', undefined),
             nEpochs: get(opt, 'nEpochs', null),

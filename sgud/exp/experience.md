@@ -57,3 +57,12 @@
 - 外審另指出評測報告之誤導: 「同CPU預算」表之 T=25 欄取自另次 `evalRun.mjs` 執行, seed數(5~8)少於本評測(8~24), 平均不同批; 改為只取共同之前N個seed逐seed對應, 欄內註明seed數與「另次執行、機器負載未必相同」, 並重算結論中之差距(高3.1%~8.6%, 原誤取全部seed為4.5%~8.6%). 跨兩次執行拼表時須列出各欄之seed數與來源.
 - `recipe.init` 為 `opt.init` 解析後之值, 另給 `initRows`/`initCentroids` 時 `recipe.init` 仍回報 `'k-means++'`(實際初始中心以回傳之 `init` 欄為準); 於JSDoc明訂, 未改成回報實際來源(recipe由 `resolveRecipe` 於不知 `initRows`/`initCentroids` 時決定).
 - 工具陷阱: 主控守門禁用 `>`/`>>` 重導向與 `sed -i`, 背景長任務改以 node 驅動腳本(`spawnSync` 各設定依序經 quiet-run 取鎖, 由腳本以 `fs.appendFileSync` 寫log)啟動 `nohup node ... > /dev/null 2>&1 &`; 驅動腳本放 `./tmp/`, 結案清除. `evalReport.mjs` 讀 `results/*.json` 時須略過 `init-` 前綴之結果檔(其結構不同).
+
+## 2026-12-01 一般物件之判定改用wsemi `isPlainObj`(第789項)
+
+- 換前逐項核對語意差: 自寫版 `Object.getPrototypeOf(o)` 為 `Object.prototype` 或 `null` 才算; wsemi 1.9.91 之 `isPlainObj` 另認他realm(`vm` 新context、iframe)之 `Object.prototype`,且判型拋錯(已撤銷之Proxy)回 `false` 而不拋. 兩處差異皆合規格V4(判型即拋錯時視為未給), 故直接換、刪自寫版; 本realm之輸入(含 `Object.create(null)`、Date、類別實例、包裝物件)結果相同, 既有測試斷言不必改.
+- 先寫測試再換: 新增兩案(他realm之一般物件照常讀取; 已撤銷之Proxy不拋錯而取預設)於未改之 `src` 2/2 紅, 換後綠. 已撤銷之Proxy之斷言用 `assert.ok(!threw, 固定訊息)`, 不把該值內插進訊息(組訊息時會拋錯).
+- 公開API(`WCluster.cluster`)之opt為已撤銷之Proxy時, `WClusterCore` 對所有mode共用之 `get(opt, 'kNumber')` 先拋原生TypeError, 到不了 `isPlainObj`; 換函數只改變內部直接呼叫者(`parseOpt`/`resolveRecipe`/`emeans`)之行為, API層須動既有mode才合V4, 列待裁示.
+- 單一判定套到兩個呼叫點(Core閘門、`parseOpt`), 各加一個「改回舊之自寫判定」之變異(M60、M61), 以證兩點皆接上新判定.
+- eslint(專案設定)要求單引號: `vm.runInNewContext` 之程式字串外層用單引號、內層用雙引號.
+- wsemi 1.9.90 → 1.9.91: 本庫用到之wsemi函數(`dtpick`、`isbol`、`isnum`、`isearr`、`iseobj`、`cint`、`isfun`、`iseint`、`isenum`)之相對import遞移封閉集41檔兩版逐位相同, 新增者只有 `isPlainObj` 與其內部 `_plainKind`; 本庫不用wsemi之fs寫入類函數, 該版之破壞性變更(寫入類拒收以分隔字元結尾之路徑等)無站點.

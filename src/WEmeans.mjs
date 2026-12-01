@@ -48,8 +48,9 @@
  */
 import isenum from 'wsemi/src/isenum.mjs'
 import iseint from 'wsemi/src/iseint.mjs'
+import isPlainObj from 'wsemi/src/isPlainObj.mjs'
 import { newStats, centroidNorms, assignNearest, accumulateRows } from './WClusterNearest.mjs'
-import { epochSeed, makeRng, permutation, initRows, pickRows, initKMeansPP, splitClusters, isPlainObject } from './WClusterUtil.mjs'
+import { epochSeed, makeRng, permutation, initRows, pickRows, initKMeansPP, splitClusters } from './WClusterUtil.mjs'
 
 
 //論文式5之餘弦排程下限比例epsilon(base.py:18)
@@ -231,8 +232,8 @@ function optInt(v, def, chk) {
  * @returns {Object} 回傳已解析之選項{ nEpochs, batchSize, alpha0, batchLaw, unusedThreshold, seed, init }, 未給者batchSize、alpha0、unusedThreshold為null(由規則或維度決定), seed為null(隨機), init預設'random'
  */
 function parseOpt(opt) {
-    //opt本身須為一般物件(原型為Object.prototype或null), 其他(陣列、Date、包裝物件、類別實例)整份視為未給(規格V4)
-    let o = isPlainObject(opt) ? opt : {}
+    //opt本身須為一般物件(原型為Object.prototype或null, 含他realm之Object.prototype; 以wsemi isPlainObj判定), 其他(陣列、Date、包裝物件、類別實例)與判型即拋錯者(已撤銷之Proxy)整份視為未給(規格V4)
+    let o = isPlainObj(opt) ? opt : {}
     let batchLaw = BATCH_LAW_NAMES.includes(o.batchLaw) ? o.batchLaw : 'auto'
     return {
         nEpochs: optNum(o.nEpochs, DEFAULT_EPOCHS, { gt: 0, max: 1000 }),

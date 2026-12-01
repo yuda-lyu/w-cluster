@@ -8,7 +8,8 @@
 |---|---|---|---|
 | `WCluster.PCA` | 既有,未動 | - | `test/PCA.test.mjs` |
 | `WCluster.cluster` mode `k-means`(ml-kmeans)、`k-medoids`(FasterPAM/simple) | 既有,行為與輸出未動 | R-EM-03 | `test/kMeans.test.mjs`、`test/kMedoids-*.test.mjs`、`test/jaccardBitset.test.mjs` |
-| `WCluster.cluster` mode `e-means`(EMA小批次k-means,論文arXiv:2611.09501之JavaScript移植,純CPU單執行緒) | 完成 | R-EM-02、R-EM-03、R-EM-04 | `test/unit-eMeans.test.mjs`(80案); 變異證明 `node test/tools/mutate-eMeans.mjs`(62項全被殺) |
+| `WCluster.cluster` mode `e-means`(EMA小批次k-means,論文arXiv:2611.09501之JavaScript移植,純CPU單執行緒) | 完成 | R-EM-02、R-EM-03、R-EM-04 | `test/unit-eMeans.test.mjs`(82案); 變異證明 `node test/tools/mutate-eMeans.mjs`(64項全被殺) |
+| e-means之opt本身之一般物件判定(規格V4) | 完成(2026-12-01 改用wsemi `isPlainObj`,自寫版已刪) | R-EM-04 | 同上(「V4: opt為他realm之一般物件…」2案; 變異M38、M39、M60、M61) |
 | e-means之 `opt.init`(`'random'`預設/`'k-means++'`, 貪婪k-means++, 本庫新增, 非論文作法) | 完成(預設仍 `'random'`, 是否改預設待裁示) | R-EM-08 | 同上(「e-means: init選項」8案、API 2案、Lloyd 區 `initKMeansPP` 與 `init: 'kmeans++'` 4案; 變異M43~M59) |
 | 共用最近中心核心 `src/WClusterNearest.mjs`、小工具與復活分裂與貪婪k-means++初始化 `src/WClusterUtil.mjs` | 完成 | R-EM-01、R-EM-08 | 同上 |
 | Lloyd k-means對照組 `src/WClusterLloyd.mjs`(僅供評測與測試,不由WCluster匯出; `initKMeansPP` 自Util匯入並再匯出) | 完成 | R-EM-01、R-EM-06 | 同上 |
@@ -29,12 +30,12 @@
 - **待裁示**: `init` 預設是否改為 `'k-means++'`(數據見上與 `REPORT.md`; 取捨為CPU加速由約4~20倍降為約1.2~1.5倍, 換得群分離明顯資料較不易落入局部解).
 - `initKMeansPP` 之距離迴圈未用最近中心核心之dot技巧與分塊, 每次距離計算之CPU時間約為Lloyd(含指派與更新之平均)之1.8~2.7倍(11組評測之 `initCpuMs/initDist` 對 Lloyd@25 之 `cpuMs/dist`; `init: 'k-means++'` 之CPU比因此高於距離次數比); 若要降低須改該共用函數且保持Lloyd對照組之輸出逐位不變(本輪未做, 屬效能優化而非需求).
 - `init: 'k-means++'` 於n很大(百萬列以上)未驗證: `initKMeansPP` 配置4個長度n之Float64Array(約32n位元組)並做 (2+ln k)*k 次全資料掃描.
-- `opt.debug`(輸入規格K3之警告)未實作,待wsemi公開共用opt解析函數(見 `sgud/feedback/feedback.md` 第1列).
-- e-means路徑之輸入檢測限於e-means自身: 預設之PCA前處理(`usePCA: true`)、`nCompNIPALS` 轉換、物件列之欄位篩選(`getEffKeys`,結果依列順序)沿用既有行為,數字字串須 `usePCA: false`; 統一改善須動既有mode之行為,待裁示.
+- `opt.debug`(輸入規格K3之警告)未實作; 前提(wsemi公開共用opt解析函數,見 `sgud/feedback/feedback.md` 第1列)已成立: wsemi `getOptReader` 已公開(1.9.91 另有 `rd.int`/`rd.strict`/`rd.status`/`rd.opt`),以之改寫 `parseOpt` 並實作 `opt.debug` 尚未排程.
+- e-means路徑之輸入檢測限於e-means自身: 預設之PCA前處理(`usePCA: true`)、`nCompNIPALS` 轉換、物件列之欄位篩選(`getEffKeys`,結果依列順序)沿用既有行為,數字字串須 `usePCA: false`; 公開API之opt為已撤銷之Proxy等讀取即拋錯之值時,所有mode共用之 `get(opt, 'kNumber')` 先拋原生TypeError(V4要求視為未給; 內部之 `parseOpt` 已合); 統一改善須動既有mode之行為,待裁示.
 - 最近中心之距離以 `|c|^2 - 2x·c` 比較(與Faiss同法),已由 `kEmeans` 置中與限定資料絕對值<=1e100緩解; 內部直接呼叫者須自行確保資料已置中(見R-EM-01).
 - 未驗證: 論文規模(百萬至百億列)之行為; 真實嵌入資料(無授權可查證之公開資料集納入); 瀏覽器端(UMD/web worker)之 `mode: 'e-means'`(未重建 `dist/`,未實跑).
 - **`package.json` 之 `main` 指向 `dist/w-cluster.umd.js`,發布前須重建**(舊 `dist/` 不認得 `mode: 'e-means'`,會因既有之「未知mode改用k-medoids」而靜默跑k-medoids); 發布與建置(`dist/`、`docs/`、版號)由套件擁有者之自動化流程處理,本輪未動.
 
 ## 最近一次驗證
 
-- 日期: 2026-11-17,套件版本 1.0.65(未改版號). 全套測試 `mocha --parallel "test/*.test.mjs"`: 133 passing(既有53 + e-means 80), 0 failing, 0 pending; 變異證明62/62被殺; 預設行為前後對拍(基準為HEAD之 `src`)540項逐位相同; eslint(專案設定)對新增與修改檔無錯誤.
+- 日期: 2026-12-01,套件版本 1.0.89(未改版號),相依 wsemi 1.9.91. 全套測試 `mocha --parallel "test/*.test.mjs"`: 135 passing(既有53 + e-means 82), 0 failing, 0 pending; 變異證明64/64被殺(皆有mocha摘要行); eslint(專案設定)對本輪修改檔無錯誤.

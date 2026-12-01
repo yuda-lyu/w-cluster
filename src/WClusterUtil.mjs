@@ -469,19 +469,4 @@ function centerColumns(X, n, d) {
 }
 
 
-/**
- * 是否為一般物件(原型為Object.prototype或null; 陣列、Date、包裝物件、類別實例、函數皆否)
- *
- * @param {*} o 輸入任意值
- * @returns {Boolean} 回傳布林
- */
-function isPlainObject(o) {
-    if (typeof o !== 'object' || o === null) {
-        return false
-    }
-    let p = Object.getPrototypeOf(o)
-    return p === Object.prototype || p === null
-}
-
-
-export { seedU32, epochSeed, makeRng, permutation, initRows, pickRows, initKMeansPP, nextUp, nextDown, splitClusters, flattenMat, centerColumns, isPlainObject, MAX_ABS_VALUE }
+export { seedU32, epochSeed, makeRng, permutation, initRows, pickRows, initKMeansPP, nextUp, nextDown, splitClusters, flattenMat, centerColumns, MAX_ABS_VALUE }

@@ -1,6 +1,7 @@
 /* eslint-disable no-new-wrappers */
 import assert from 'assert'
 import { inspect } from 'util'
+import vm from 'vm'
 import WCluster from '../src/WCluster.mjs'
 import { emeans, applyEma, resolveRecipe, parseOpt, roundPowerOfTwo, stepLaw, scheduledAlpha, epochRows, CONST } from '../src/WEmeans.mjs'
 import { lloyd, initKMeansPP } from '../src/WClusterLloyd.mjs'
@@ -197,6 +198,31 @@ describe('e-means: 縮放律與排程(論文式5~7、參考實作base.py)', func
             let r = resolveRecipe(1000, 8, 16, o)
             assert.deepStrictEqual(r, base, `opt=${inspect(o)}`)
         }
+    })
+
+    it('V4: opt為他realm之一般物件時照常讀取其鍵; opt判型即拋錯(已撤銷之Proxy)時整份視為未給, 不拋錯', function() {
+        //規格V4: opt須為一般物件(原型為Object.prototype或null), 以wsemi isPlainObj判定(含他realm之Object.prototype); 判型拋錯時一般之鍵依K3視為未給
+        let base = resolveRecipe(1000, 8, 16, {})
+        let want = resolveRecipe(1000, 8, 16, { nEpochs: 2, batchSize: 7 })
+        assert.notDeepStrictEqual(want, base) //前提: 所給之鍵確實改變配方
+        let foreign = vm.runInNewContext('({ nEpochs: 2, batchSize: 7 })')
+        assert.ok(Object.getPrototypeOf(foreign) !== Object.prototype, '前提: 他realm物件之原型不是本realm之Object.prototype')
+        assert.deepStrictEqual(resolveRecipe(1000, 8, 16, foreign), want)
+        //包裝一般物件之Proxy依其原型判定, 視為一般物件
+        assert.deepStrictEqual(resolveRecipe(1000, 8, 16, new Proxy({ nEpochs: 2, batchSize: 7 }, {})), want)
+        //已撤銷之Proxy: 判型即拋錯, 整份視為未給(斷言不內插該值, 以免組訊息時拋錯)
+        let { proxy, revoke } = Proxy.revocable({ nEpochs: 2, batchSize: 7 }, {})
+        revoke()
+        let r = null
+        let threw = false
+        try {
+            r = resolveRecipe(1000, 8, 16, proxy)
+        }
+        catch (err) {
+            threw = true
+        }
+        assert.ok(!threw, '已撤銷之Proxy作為opt時不得拋錯')
+        assert.deepStrictEqual(r, base)
     })
 
     it('K4: opt給數字字串時以轉換後之值使用', function() {
@@ -1161,6 +1187,17 @@ describe('WCluster.cluster mode=e-means(API)', function() {
         //對照: 一般物件給了同樣之鍵則生效(結果不同於預設)
         let plain = await WCluster.cluster(b.rows, { mode: 'e-means', kNumber: 4, usePCA: false, seed: 11, nEpochs: 1, batchSize: 1 })
         assert.notDeepStrictEqual(plain, base)
+    })
+
+    it('V4: opt為他realm之一般物件時e-means專屬選項照常生效(結果同本realm之一般物件)', async function() {
+        //規格V4: 一般物件以wsemi isPlainObj判定, 他realm(vm新context、iframe)之Object.prototype亦屬之
+        let base = await WCluster.cluster(b.rows, { mode: 'e-means', kNumber: 4, usePCA: false, seed: 11 })
+        let plain = await WCluster.cluster(b.rows, { mode: 'e-means', kNumber: 4, usePCA: false, seed: 11, nEpochs: 1, batchSize: 1 })
+        assert.notDeepStrictEqual(plain, base) //前提: 所給之e-means選項確實改變結果
+        let foreign = vm.runInNewContext('({ mode: "e-means", kNumber: 4, usePCA: false, seed: 11, nEpochs: 1, batchSize: 1 })')
+        assert.ok(Object.getPrototypeOf(foreign) !== Object.prototype, '前提: 他realm物件之原型不是本realm之Object.prototype')
+        let r = await WCluster.cluster(b.rows, foreign)
+        assert.deepStrictEqual(r, plain)
     })
 
     it('既有mode不讀取e-means專屬之opt鍵(含拋錯之getter), 行為不變', async function() {

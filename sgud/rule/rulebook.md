@@ -43,7 +43,7 @@
 | 收尾 | 最後一個走訪之指派平均;未被指派之群維持EMA位置 | 演算法1第12列 | `e_means.py:531-564` | `emeans` 收尾段 |
 
 - **與參考實作之差異**(對論文: 初始質量取論文之1e-10,其餘與論文之式一致; 對參考實作: 見下): Float64且初始質量1e-10(參考實作為FP32與2^-16,首批權重因此不同,數值差異小); mulberry32亂數(逐位結果不同,同seed可重現),復活用之亂數流種子為 `epochSeed(seed, 0x5eed)`(參考實作為 `RandomState(seed)`); 距離核心為共用之單執行緒核心(參考實作用faiss.knn); 不含spherical/max_points_per_centroid/量化/IVF/分散式/GPU/論文3.2節之慢速EMA(參考 `e_means.py` 亦未實作慢速EMA); 每批次僅更新被指派之群之中心範數與批次統計(與逐批次重算全部範數在數學上等價,分裂後全量重算); API層(`kEmeans`)另對 `nEpochs<1` 時未走訪之列依最終中心補指派(參考實作回傳-1),且資料先置中.
-- **盤點指令**: `node node_modules/mocha/bin/mocha.js test/unit-eMeans.test.mjs --no-parallel`; 變異證明(單點變異62項,須全部被殺): `node test/tools/mutate-eMeans.mjs`(結果見 `test/_tmp/mut-eMeans/result.tsv`; 源碼改動使變異片段不再唯一時顯示SKIP,須同步更新該工具之變異表).
+- **盤點指令**: `node node_modules/mocha/bin/mocha.js test/unit-eMeans.test.mjs --no-parallel`; 變異證明(單點變異64項,須全部被殺): `node test/tools/mutate-eMeans.mjs`(結果見 `test/_tmp/mut-eMeans/result.tsv`; 源碼改動使變異片段不再唯一時顯示SKIP,須同步更新該工具之變異表; 子行程無mocha摘要行者顯示UNDECIDED,不算被殺,須重跑該項).
 - **尾批與更新次數**: 總更新次數 `M = Σ ceil(各走訪列數/B)`(保留尾批,與參考實作 `tail_policy: keep` 相同),與論文文字 `T*floor(n/B)` 在n不能被B整除時不同.
 - **判準**: 已套.
 
@@ -58,12 +58,12 @@
 
 - **規則**:
   - 資料為必須參數: e-means路徑之 `flattenMat` 要求非空陣列之等長陣列列(形狀先於配置記憶體檢測),每個元素為有效數字(數字或數字字串,以wsemi `isenum` 判定,轉換後之值才使用,K4)且絕對值不大於1e100(使平方、內積與各群之和不溢位),標記字串、`null`、布林、`NaN`、`Infinity`、BigInt皆拒收; 訊息為 `invalid data[i][j]: must be a valid number` 等,只帶位置與期望種類,不帶輸入值(V19、V20). 既有之 `data is not eff. array` 訊息維持(既有測試).
-  - opt本身須為一般物件(原型為 `Object.prototype` 或 `null`),Date、包裝物件、類別實例、繼承自他物件者整份視為未給(V4); `WClusterCore` 僅於 `mode` 為 `'e-means'` 時才讀取e-means專屬之opt鍵,既有mode不讀(行為不變).
+  - opt本身須為一般物件(原型為 `Object.prototype` 或 `null`,含他realm之 `Object.prototype`),Date、包裝物件、類別實例、繼承自他物件者整份視為未給(V4); 判型即拋錯者(已撤銷之Proxy、`getPrototypeOf` 陷阱拋錯)亦整份視為未給,不拋錯. 一般物件之判定一律用wsemi `isPlainObj`(單一擁有者,不自寫; 2026-12-01 起,原自寫之 `isPlainObject` 已刪除),呼叫點: `WClusterCore.mjs`(閘門,僅 `mode` 為 `'e-means'` 時才讀取e-means專屬之opt鍵,既有mode不讀,行為不變)、`WEmeans.mjs` 之 `parseOpt`. 公開API(`WCluster.cluster`)之opt為已撤銷之Proxy時,既有mode共用之 `get(opt, 'kNumber')` 先拋原生TypeError(既有行為,未改,見已知限制).
   - opt鍵(`nEpochs`、`batchSize`、`alpha0`、`batchLaw`、`unusedThreshold`、`seed`、`init`(R-EM-08)、`kNumber`): 未給或非預期之輸入(含超出範圍、BigInt、3.7、'0x3'、包裝物件)視為未給,改用預設,不報錯(K3); 數字字串轉換後使用(K4). `kNumber` 由 `WClusterCore` 轉傳其原始輸入(`kNumberRaw`)供檢測(Core對所有mode沿用既有之 `isnum`/`cint` 轉換).
   - 範圍: `nEpochs` 於 (0,1000]; `batchSize` 正整數; `alpha0` 於 (0,1]; `unusedThreshold` >= 0; `seed` 安全整數; `kNumber` 為1至n之整數,否則改用 `min(2, n)`.
   - 不屬e-means範疇之既有前處理(`usePCA` 預設為true之PCA、`nCompNIPALS` 轉換、物件列之欄位篩選 `getEffKeys`)沿用既有行為,其輸入檢測不在本規則內(e-means路徑之完整檢測須 `usePCA: false`); 要統一改善須動既有mode之行為,待裁示.
-- **盤點指令**: `git grep --no-index -nE "isenum|iseint" -- src` 應只出現在 `WEmeans.mjs`(opt)、`WClusterUtil.mjs`(`flattenMat`)、`WClusterMat.mjs`(seed); 不得自寫等價之數字檢測.
-- **測試**: `K3: opt鍵給了非預期之輸入`、`K4`、`V19/V20` 各案.
+- **盤點指令**: `git grep --no-index -nE "isenum|iseint" -- src` 應只出現在 `WEmeans.mjs`(opt)、`WClusterUtil.mjs`(`flattenMat`)、`WClusterMat.mjs`(seed); 不得自寫等價之數字檢測. `git grep --no-index -nE "isPlainObj|getPrototypeOf" -- src` 應只見 `WClusterCore.mjs`、`WEmeans.mjs` 各一組(匯入與呼叫)之 `isPlainObj`,不得有自寫之原型判定.
+- **測試**: `K3: opt鍵給了非預期之輸入`、`K4`、`V19/V20` 各案; `V4: opt為他realm之一般物件時照常讀取其鍵; opt判型即拋錯(已撤銷之Proxy)時整份視為未給`(`parseOpt`/`resolveRecipe`)與 `V4: opt為他realm之一般物件時e-means專屬選項照常生效`(API); 變異 M38、M39(閘門)、M60、M61(兩呼叫點各改回舊之自寫判定)須被殺.
 
 ## R-EM-05 只用CPU、單執行緒、純JavaScript
 
@@ -95,6 +95,7 @@
 
 ## 已知限制(未做之項目,非死碼)
 
-- `opt.debug`(輸入規格K3之警告出口)未實作: 共用之opt解析函數(wsemi內部 `_optVal`)未公開匯出,依「各函數不各自手寫」暫不實作; 待wsemi公開後套用(已記於 `sgud/feedback/feedback.md`).
+- `opt.debug`(輸入規格K3之警告出口)未實作: 原因為共用之opt解析函數未公開(見 `sgud/feedback/feedback.md` 第1列); wsemi已公開 `getOptReader`(1.9.90已有; 1.9.91 增 `rd.int`/`rd.strict`/`rd.status`/`rd.opt`),前提已成立,改以 `getOptReader` 改寫 `parseOpt` 並實作 `opt.debug` 尚未排程(第789項只含 `isPlainObj`).
+- 公開API之opt為已撤銷之Proxy等讀取即拋錯之值時,`WClusterCore` 對所有mode共用之 `get(opt, 'kNumber')` 等先拋原生TypeError(V4要求視為未給); 改此須動既有mode之行為,待裁示(同 `sgud/state/state.md` 已知缺口).
 - e-means不含: spherical模式、`max_points_per_centroid`、量化、IVF近似指派、分散式/GPU、論文3.2節之慢速EMA收尾.
 - 論文縮放律以 n/k>=8、高維嵌入資料擬合; 低維、小n、小k、重疊或無結構資料之表現見 `toolg/evalEmeans/REPORT.md`.

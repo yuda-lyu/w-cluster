@@ -1,7 +1,7 @@
 /* eslint-disable quotes */
 // e-means之變異證明(配套工具, 非測試檔): 於 test/_tmp/mut-eMeans/<id>/ 複製 src 與測試檔, 套用單點變異後以mocha執行, 預期失敗(變異被殺)
 // 用法(於套件根目錄): node test/tools/mutate-eMeans.mjs [變異id前綴]; 結果印出並寫入 test/_tmp/mut-eMeans/result.tsv
-// 變異點為源碼之逐字片段, 源碼改動致片段不再唯一時該項顯示SKIP, 須同步更新本表
+// 變異點為源碼之逐字片段, 源碼改動致片段不再唯一時該項顯示SKIP, 須同步更新本表; 無mocha摘要行者顯示UNDECIDED(未判定, 須重跑該項)
 import fs from 'fs'
 import path from 'path'
 import { spawnSync } from 'child_process'
@@ -50,8 +50,8 @@ const M = [
     ['M35-ignore-initrows', 'WEmeans.mjs', 'C = pickRows(X, d, opt.initRows)', 'C = pickRows(X, d, initRows(n, k, seed + 1))'],
     ['M36-no-center', 'WClusterMat.mjs', '    centerColumns(X, n, d)', '    void 0'],
     ['M37-no-bound', 'WClusterUtil.mjs', 'if (x > MAX_ABS_VALUE || x < -MAX_ABS_VALUE) {', 'if (false) {'],
-    ['M38-parseopt-plain', 'WEmeans.mjs', 'let o = isPlainObject(opt) ? opt : {}', "let o = (typeof opt === 'object' && opt !== null && !Array.isArray(opt)) ? opt : {}"],
-    ['M39-core-mode-gate', 'WClusterCore.mjs', "if (mode === 'e-means' && isPlainObject(opt)) {", 'if (isPlainObject(opt)) {'],
+    ['M38-parseopt-plain', 'WEmeans.mjs', 'let o = isPlainObj(opt) ? opt : {}', "let o = (typeof opt === 'object' && opt !== null && !Array.isArray(opt)) ? opt : {}"],
+    ['M39-core-mode-gate', 'WClusterCore.mjs', "if (mode === 'e-means' && isPlainObj(opt)) {", 'if (isPlainObj(opt)) {'],
     ['M40-kRaw', 'WClusterMat.mjs', "let kRaw = get(opt, 'kNumberRaw', undefined)", 'let kRaw = undefined'],
     ['M41-flatten-alloc-guard', 'WClusterUtil.mjs', "throw new Error('invalid data: must be small enough to be processed in memory')", "throw err"],
     ['M42-init-copy', 'WEmeans.mjs', 'let init = C.slice()', 'let init = new Float64Array(C.length)'],
@@ -75,6 +75,9 @@ const M = [
     ['M57-kpp-first-fixed', 'WClusterUtil.mjs', 'let first = rng.randInt(n)', 'let first = 0'],
     ['M58-kpp-zero-acc', 'WClusterUtil.mjs', 'if (acc <= 0) {', 'if (false) {'],
     ['M59-kpp-overflow-guard', 'WClusterUtil.mjs', 'if (s < bestPot || bestRow < 0) {', 'if (s < bestPot) {'],
+    //opt本身之一般物件判定改用wsemi isPlainObj(2026-12-01): 兩個呼叫點各改回舊之自寫判定(只認本realm之Object.prototype或null, 判型拋錯即拋出), 須被殺
+    ['M60-parseopt-old-plain', 'WEmeans.mjs', 'let o = isPlainObj(opt) ? opt : {}', "let o = (typeof opt === 'object' && opt !== null && [Object.prototype, null].includes(Object.getPrototypeOf(opt))) ? opt : {}"],
+    ['M61-core-old-plain', 'WClusterCore.mjs', "if (mode === 'e-means' && isPlainObj(opt)) {", "if (mode === 'e-means' && typeof opt === 'object' && opt !== null && [Object.prototype, null].includes(Object.getPrototypeOf(opt))) {"],
 ]
 
 fs.rmSync(outRoot, { recursive: true, force: true })
@@ -108,7 +111,9 @@ for (let [id, file, find, rep] of M) {
     while ((m = re.exec(out)) !== null) {
         names.push(m[1].trim())
     }
-    rows.push(`${id}\t${r.status !== 0 ? 'KILLED' : 'SURVIVED'}\tfail=${fail}\tpass=${pass}\t${[...new Set(names)].slice(0, 3).join(' | ')}`)
+    //無mocha摘要行(passing數)者為未判定(子行程被中止、載入失敗、spawn失敗等), 不記為被殺
+    let verdict = pass === '?' ? `UNDECIDED(status=${r.status},signal=${r.signal},error=${r.error ? r.error.code || r.error.message : ''})` : (r.status !== 0 ? 'KILLED' : 'SURVIVED')
+    rows.push(`${id}\t${verdict}\tfail=${fail}\tpass=${pass}\t${[...new Set(names)].slice(0, 3).join(' | ')}`)
 }
 console.log(rows.join('\n'))
 fs.mkdirSync(outRoot, { recursive: true })
