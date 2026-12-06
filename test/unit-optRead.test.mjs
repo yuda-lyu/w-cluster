@@ -367,7 +367,7 @@ describe('K3 opt.debug: 公開入口之警告(固定詞彙, 不含輸入值; opt
         assert.deepStrictEqual(logs.map((l) => l.msg), [
             `[w-cluster cluster] invalid opt.mode: must be one of 'k-medoids', 'k-means', 'e-means', using default 'k-medoids'`,
             '[w-cluster cluster] invalid opt.usePCA: must be a boolean, using default true',
-            '[w-cluster cluster] invalid opt.nCompNIPALS: must be a number, using default 2',
+            '[w-cluster cluster] invalid opt.nCompNIPALS: must be a positive integer, using default 2',
             '[w-cluster cluster] invalid opt.funDist: must be a function, using default the Euclidean distance',
             `[w-cluster cluster] invalid opt.useMethod: must be one of 'fasterPAM', 'simple', using default 'fasterPAM'`,
         ])
@@ -418,7 +418,7 @@ describe('K3 opt.debug: 公開入口之警告(固定詞彙, 不含輸入值; opt
         assert.deepStrictEqual(r, await WCluster.PCA(mat, {}))
         assert.deepStrictEqual(logs.map((l) => l.msg), [
             '[w-cluster PCA] invalid opt.scale: must be a boolean, using default true',
-            '[w-cluster PCA] invalid opt.nCompNIPALS: must be a number, using default 2',
+            '[w-cluster PCA] invalid opt.nCompNIPALS: must be a positive integer, using default 2',
         ])
         assert.ok(logs.every((l) => !l.msg.includes('SECRET')), '警告不得含輸入值')
     })

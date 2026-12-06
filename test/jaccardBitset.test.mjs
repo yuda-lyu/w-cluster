@@ -1,3 +1,4 @@
+/* eslint-disable no-new-wrappers */
 import assert from 'assert'
 import WCluster from '../src/WCluster.mjs'
 import { jaccardBitset, packBits, jaccardBits } from '../src/jaccardBitset.mjs'
@@ -136,6 +137,92 @@ describe(`jaccardBitset`, function() {
         let r = await WCluster.cluster(data, { mode: 'k-medoids', kNumber: G, usePCA: false, funDist, useMethod: 'fasterPAM' })
         assert.strict.strictEqual(coversAll(r.ginds, n), true)
         assert.strict.strictEqual(purity(r.ginds, truth), 1)
+    })
+
+})
+
+
+//位元之判定(跨套件規格〈輸入參數之檢測機制〉K4、K5、N2): 元素須為0或1(數字或數字字串, isenum判定、Number轉值); 布林、null、其他數值、非數字字串拋錯, 訊息只帶位置不帶輸入值(K9)
+describe(`jaccardBitset: 位元之判定(K4、K5、N2)`, function() {
+
+    this.timeout(60000)
+
+    it(`CL6: 字串'0'為0位元、'1'為1位元: [['0','1'],['1','0']] 兩列打包後與數值版相同, 距離為1(原為0)`, function() {
+        let a = jaccardBitset([['0', '1'], ['1', '0']])
+        let b = jaccardBitset([[0, 1], [1, 0]])
+        assert.strict.deepStrictEqual(a.data, b.data)
+        assert.strict.strictEqual(a.funDist(a.data[0], a.data[1]), 1)
+        assert.strict.strictEqual(b.funDist(b.data[0], b.data[1]), 1)
+        //'0'不得被當成1(非空字串為真值之舊判法)
+        assert.strict.deepStrictEqual(packBits(['0', '0', '0']), [0])
+        assert.strict.deepStrictEqual(packBits(['1', '1', '1']), [7])
+    })
+
+    it(`CL6: 數字字串(含前後空白、小數點與科學記號寫法)轉為數字判定, 與數值版逐位相同(含D非32倍數之多word列)`, function() {
+        let rnd = mulberry32(2024)
+        let forms = [(b) => String(b), (b) => ` ${b} `, (b) => `${b}.0`, (b) => (b === 0 ? '0e0' : '1e0'), (b) => (b === 0 ? '+0' : '+1'), (b) => (b === 0 ? '-0' : '1')]
+        for (let D of [5, 32, 33, 70]) {
+            let rowsN = Array.from({ length: 9 }, () => Array.from({ length: D }, () => (rnd() < 0.4 ? 1 : 0)))
+            let rowsS = rowsN.map((r, i) => r.map((b, j) => forms[(i + j) % forms.length](b)))
+            assert.ok(rowsS.every((r) => r.every((x) => typeof x === 'string')))
+            let a = jaccardBitset(rowsS)
+            let b = jaccardBitset(rowsN)
+            assert.strict.deepStrictEqual(a.data, b.data, `D=${D}`)
+        }
+    })
+
+    it(`CL6: 字串位元之分群結果與數值位元之分群結果相同(經 WCluster.cluster, fasterPAM)`, async function() {
+        let { data: rows } = genBinaryBlobs(4, 20, 120, 30, 5, 7)
+        let rowsS = rows.map((r, i) => r.map((b) => (i % 2 === 0 ? String(b) : ` ${b} `)))
+        let a = jaccardBitset(rowsS)
+        let b = jaccardBitset(rows)
+        let ra = await WCluster.cluster(a.data, { mode: 'k-medoids', kNumber: 4, usePCA: false, funDist: a.funDist, useMethod: 'fasterPAM' })
+        let rb = await WCluster.cluster(b.data, { mode: 'k-medoids', kNumber: 4, usePCA: false, funDist: b.funDist, useMethod: 'fasterPAM' })
+        assert.strict.deepStrictEqual(ra.ginds, rb.ginds)
+    })
+
+    it(`K5/N2: 布林、null、undefined、NaN、Infinity、2、0.5、-1、非數字字串、十六進位字串、包裝物件、BigInt、陣列、物件皆拋錯, 訊息固定帶位置而不回顯輸入值`, function() {
+        let bad = [true, false, null, undefined, NaN, Infinity, 2, 0.5, -1, '2', '0.5', 'x', '', ' ', '-', 'NP', '0x1', 'Infinity', '1e400', '1e-400', '4.9e-325', '01x', new Number(1), new String('1'), 1n, [], [1], {}, () => 1, Symbol('s')]
+        for (let b of bad) {
+            let label = typeof b === 'symbol' ? 'symbol' : (typeof b === 'bigint' ? 'bigint' : (b === undefined ? 'undefined' : (typeof b === 'function' ? 'function' : JSON.stringify(b) + ':' + typeof b)))
+            let msg = null
+            try {
+                jaccardBitset([[1, 0, 1], [0, 1, 1], [1, 1, 0], [0, 0, b]])
+            }
+            catch (err) {
+                msg = err.message
+            }
+            assert.ok(msg === 'invalid rows[3][2]: must be 0 or 1', `${label}: 訊息為${msg}`)
+            //packBits直接呼叫: 以v稱呼該列
+            let msg2 = null
+            try {
+                packBits([0, b])
+            }
+            catch (err) {
+                msg2 = err.message
+            }
+            assert.ok(msg2 === 'invalid v[1]: must be 0 or 1', `${label}: packBits訊息為${msg2}`)
+        }
+        //不回顯輸入值(K9)
+        let secret = 'SECRET-xyz-123'
+        let msg3 = null
+        try {
+            jaccardBitset([[0, 1], [secret, 1]])
+        }
+        catch (err) {
+            msg3 = err.message
+        }
+        assert.ok(msg3 === 'invalid rows[1][0]: must be 0 or 1' && !msg3.includes('SECRET'))
+    })
+
+    it(`有效之數值位元(0、1、-0)之打包與改前相同; 全為0/1之列不拋錯`, function() {
+        assert.strict.deepStrictEqual(packBits([1, 1, 0, 0, -0, 1]), [1 | 2 | 32])
+        //第32個位元(索引31)為1時word為負之32位元樣式(與改前相同)
+        let v = new Array(33).fill(0)
+        v[31] = 1
+        v[32] = 1
+        assert.strict.deepStrictEqual(packBits(v), [(1 << 31), 1])
+        assert.strict.deepStrictEqual(jaccardBitset([]).data, [])
     })
 
 })

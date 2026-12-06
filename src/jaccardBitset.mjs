@@ -6,7 +6,7 @@
 //
 // 用法:
 //   import { jaccardBitset } from './jaccardBitset.mjs'
-//   let { data, funDist } = jaccardBitset(rows)   //rows: 各列為等長 0/1 陣列
+//   let { data, funDist } = jaccardBitset(rows)   //rows: 各列為等長 0/1 陣列(元素為 0 或 1, 數字或數字字串)
 //   let rc = await WCluster.cluster(data, { mode: 'k-medoids', kNumber, usePCA: false, funDist, useMethod: 'fasterPAM' })
 //   //rc.ginds 為各群所屬「原始列 index」, 與 rows 對應
 //
@@ -14,19 +14,43 @@
 //   1) 必須 usePCA:false —— 打包後的列是 word 值, 不可再做 PCA。
 //   2) funDist 必須搭配「打包後的 data」使用(兩者由本函數成對產出)。
 //   3) 兩列皆全 0(聯集為 0)時 Jaccard 距離視為相同(0), 與逐維版語意一致。
+//   4) 位元之判定(規格 K4、K5、N2): 每個元素須為 0 或 1, 數字或數字字串皆可(如 0、1、'0'、'1'、' 1 '、'1.0'; 以 wsemi isenum 判定、Number 轉值,
+//      轉換後之值才使用, 故 '0' 為 0 位元、不再因為是非空字串而被當成 1)。布林(true/false 不當 1/0)、null、undefined、NaN、其他數值(2、0.5)與
+//      非數字字串('x'、'')一律拋錯, 訊息只帶位置不帶輸入值(如 invalid rows[0][2]: must be 0 or 1)。
 
 
-//把單一 0/1 陣列打包成 plain Array(每元素為一個 32-bit word)。
+import isenum from 'wsemi/src/isenum.mjs'
+
+
+//取單一元素之位元候選值(K4: 檢測之值即使用之值): 須經 isenum 判定為有效數字後以 Number 轉值, 非有效數字回 NaN。
+//  是否為有效位元(只有 0、1)由 packRow 判定, 其餘(含布林、null、2、0.5、NaN)皆無效。
+//  不另設 number 之 0、1 快路徑: 實測(2000 列 x 2000 欄 = 4M 元素)每趟 isenum 路徑 29.7 ms 對快路徑 29.4 ms(改前 22.1 ms),無差別。
+function toBit(x) {
+    return isenum(x) ? Number(x) : NaN
+}
+
+
+//把單一 0/1 陣列打包成 plain Array(每元素為一個 32-bit word), ri 為該列於 rows 之索引(僅供錯誤訊息; 未給時訊息以 v 稱呼該列)。
 //  用 plain Array(非 Uint32Array)以相容 WCluster 的陣列型別檢核(isearr 只認真正 Array)。
-function packBits(v) {
+function packRow(v, ri) {
     let nw = Math.ceil(v.length / 32)
     let w = new Array(nw).fill(0)
     for (let i = 0; i < v.length; i++) {
-        if (v[i]) {
+        let b = toBit(v[i])
+        if (b !== 0 && b !== 1) {
+            throw new Error(`invalid ${ri === undefined ? 'v' : `rows[${ri}]`}[${i}]: must be 0 or 1`)
+        }
+        if (b === 1) {
             w[i >> 5] |= (1 << (i & 31))
         }
     }
     return w
+}
+
+
+//把單一 0/1 陣列打包成 plain Array(每元素為一個 32-bit word); 元素須為 0 或 1(見注意 4)。
+function packBits(v) {
+    return packRow(v)
 }
 
 
@@ -53,8 +77,9 @@ function jaccardBits(wa, wb) {
 
 
 //便利函數: 輸入 0/1 列陣列, 回傳 { data:打包後列陣列, funDist:jaccardBits }, 直接餵 WCluster.cluster。
+//  各列之元素須為 0 或 1(數字或數字字串), 否則拋錯(見注意 4)。
 function jaccardBitset(rows) {
-    let data = rows.map((v) => packBits(v))
+    let data = rows.map((v, i) => packRow(v, i))
     return { data, funDist: jaccardBits }
 }
 

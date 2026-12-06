@@ -3,8 +3,6 @@ import get from 'lodash-es/get.js'
 import size from 'lodash-es/size.js'
 import isearr from 'wsemi/src/isearr.mjs'
 import isbol from 'wsemi/src/isbol.mjs'
-import isnum from 'wsemi/src/isnum.mjs'
-import cint from 'wsemi/src/cint.mjs'
 import getOptReader from 'wsemi/src/getOptReader.mjs'
 import { PCA } from 'ml-pca'
 
@@ -25,7 +23,9 @@ function WPCAMat(data, opt = {}) {
     let scale = rd('scale', true, isbol, 'a boolean', 'true')
 
     //nCompNIPALS, with NIPALS. 指定PCA降維后的特徵數, 也就是降維后的維度
-    let nCompNIPALS = cint(rd('nCompNIPALS', 2, isnum, 'a number', '2'))
+    //  一般執行參數(K3): 須為正整數(數字或數字字串, 以rd.int讀取並轉值, K4), 給了而無效(0、負數、非整數、非數字字串、Infinity、NaN、布林等)視為未給而取預設2, 不報錯(opt.debug為true時警告);
+    //  有效值超過資料之維度時於下方拒收(上限取決於資料, 沿用既有)
+    let nCompNIPALS = rd.int('nCompNIPALS', 2, { min: 1 }, 'a positive integer')
 
     //n
     let n = size(get(data, 0, []))

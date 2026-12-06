@@ -8,7 +8,7 @@ import { spawnSync } from 'child_process'
 
 const root = path.resolve('.')
 const outRoot = path.join(root, 'test', '_tmp', 'mut-eMeans')
-const testFiles = ['unit-eMeans.test.mjs', 'unit-optRead.test.mjs']
+const testFiles = ['unit-eMeans.test.mjs', 'unit-optRead.test.mjs', 'unit-objRows.test.mjs', 'jaccardBitset.test.mjs', 'unit-nComp.test.mjs']
 
 const M = [
     ['M01-revival-disabled', 'WEmeans.mjs', '&& tau > 0) {', '&& tau > 1e9) {'],
@@ -33,7 +33,7 @@ const M = [
     ['M17-flatten-validate', 'WClusterUtil.mjs', 'if (!isenum(v)) {', 'if (false) {'],
     ['M18-flatten-convert', 'WClusterUtil.mjs', 'let x = Number(v)', "let x = typeof v === 'string' ? 0 : v"],
     ['M19-mode-whitelist', 'WClusterMat.mjs', "mode !== 'k-means' && mode !== 'e-means') {", "mode !== 'k-means') {"],
-    ['M20-kNumber-check', 'WClusterCore.mjs', '(v) => iseint(v, { min: 1, max: n })', '() => true'],
+    ['M20-kNumber-check', 'WClusterCore.mjs', "rd.strictInt('kNumber', 2, { min: 1, max: n },", "rd.strictInt('kNumber', 2, {},"],
     ['M21-lloyd-mean', 'WClusterLloyd.mjs', 'C[o + t] = sums[o + t] / nj', 'C[o + t] = sums[o + t] / (nj + 1)'],
     ['M22-epoch-shuffle-seed', 'WEmeans.mjs', 'permutation(n, makeRng(epochSeed(seed, e)))', 'permutation(n, makeRng(Math.floor(Math.random() * 4294967296)))'],
     ['M23-last-labels', 'WEmeans.mjs', 'labels[rowsView[i]] = bLabel[i]', 'labels[i] = bLabel[i]'],
@@ -54,7 +54,7 @@ const M = [
     ['M39-core-mode-gate', 'WClusterCore.mjs', "if (mode === 'e-means') {", 'if (true) {'],
     ['M41-flatten-alloc-guard', 'WClusterUtil.mjs', "throw new Error('invalid data: must be small enough to be processed in memory')", "throw err"],
     ['M42-init-copy', 'WEmeans.mjs', 'let init = C.slice()', 'let init = new Float64Array(C.length)'],
-    ['M30-seed-strict', 'WClusterCore.mjs', "rd.strict('seed', null, (x) => iseint(x), 'a safe integer')", "rd('seed', null, (x) => iseint(x), 'a safe integer')"],
+    ['M30-seed-strict', 'WClusterCore.mjs', "rd.strictInt('seed', null, {}, 'a safe integer')", "rd.int('seed', null, {}, 'a safe integer')"],
     //opt.init(貪婪k-means++初始化)與其單一擁有者initKMeansPP
     ['M43-init-default', 'WEmeans.mjs', "rd('init', 'random',", "rd('init', 'k-means++',"],
     ['M44-init-names', 'WEmeans.mjs', "const INIT_NAMES = ['random', 'k-means++']", "const INIT_NAMES = ['random', 'k-means++', 'kmeans++']"],
@@ -78,7 +78,7 @@ const M = [
     ['M60-parseopt-self-reader', 'WEmeans.mjs', 'let rd = getOptReader(OPT_TAG, opt)', "let rd = Object.assign((key, def, check) => { let v = (opt !== null && opt !== undefined) ? opt[key] : undefined; return (v !== undefined && v !== null && check(v) === true) ? v : def }, { strict: (key, def, check) => { let v = (opt !== null && opt !== undefined) ? opt[key] : undefined; if (v === undefined || v === null) { return def } if (check(v) === true) { return v } throw new Error('x') } })"],
     ['M61-core-direct-read', 'WClusterCore.mjs', "nEpochs: rd.read('nEpochs'),", 'nEpochs: (opt || {}).nEpochs,'],
     //Core(有嚴格鍵kNumber、seed): 嚴格讀取、seed僅k-means與e-means讀取、檢測與轉換、mode/useMethod/funDist/usePCA之檢測與警告、debug與funLog之轉傳
-    ['M62-core-kNumber-strict', 'WClusterCore.mjs', "Number(rd.strict('kNumber'", "Number(rd('kNumber'"],
+    ['M62-core-kNumber-strict', 'WClusterCore.mjs', "rd.strictInt('kNumber'", "rd.int('kNumber'"],
     ['M63-core-seed-mode-gate', 'WClusterCore.mjs', "if (mode === 'k-means' || mode === 'e-means') {", 'if (true) {'],
     ['M64-core-reader-plain', 'WClusterCore.mjs', "let rd = getOptReader('w-cluster cluster', opt)", "let rd = getOptReader('w-cluster cluster', (typeof opt === 'object' && opt !== null && !Array.isArray(opt)) ? { ...opt } : opt)"],
     ['M65-core-debug-forward', 'WClusterCore.mjs', 'debug: rd.debug,', 'debug: false,'],
@@ -86,20 +86,46 @@ const M = [
     ['M67-parseopt-num-convert', 'WEmeans.mjs', 'return v === null ? def : Number(v)', 'return v === null ? def : v'],
     ['M68-parseopt-debug-defdesc', 'WEmeans.mjs', "'a number greater than 0 and at most 1000', String(DEFAULT_EPOCHS)", "'a number greater than 0 and at most 1000', 'none'"],
     ['M69-core-funlog-forward', 'WClusterCore.mjs', 'funLog: rd.funLog,', 'funLog: null,'],
-    ['M70-parseopt-seed-strict', 'WEmeans.mjs', "rd.strict('seed', null, (x) => iseint(x), 'a safe integer')", "rd('seed', null, (x) => iseint(x), 'a safe integer')"],
-    ['M71-parseopt-seed-convert', 'WEmeans.mjs', 'seed: seed === null ? null : Number(seed),', 'seed: seed,'],
-    ['M72-core-seed-convert', 'WClusterCore.mjs', 'seed = v === null ? null : Number(v)', 'seed = v'],
+    ['M70-parseopt-seed-strict', 'WEmeans.mjs', "rd.strictInt('seed', null, {}, 'a safe integer')", "rd.int('seed', null, {}, 'a safe integer')"],
+    //seed之轉值(K4: 檢測之值即使用之值)改由rd.strictInt負責: 變異為只檢測不轉值(數字字串原樣傳下去)
+    ['M71-parseopt-seed-convert', 'WEmeans.mjs', "rd.strictInt('seed', null, {}, 'a safe integer')", "rd.strict('seed', null, (x) => iseint(x), 'a safe integer')"],
+    ['M72-core-seed-convert', 'WClusterCore.mjs', "rd.strictInt('seed', null, {}, 'a safe integer')", "rd.strict('seed', null, (x) => isenum(x) && Number.isSafeInteger(Number(x)), 'a safe integer')"],
     ['M73-core-mode-check', 'WClusterCore.mjs', '(v) => MODES.includes(v)', '() => true'],
     ['M74-core-usemethod-check', 'WClusterCore.mjs', "(v) => v === 'fasterPAM' || v === 'simple'", '() => true'],
     ['M75-core-fundist-check', 'WClusterCore.mjs', "rd('funDist', null, isfun,", "rd('funDist', null, () => true,"],
     ['M76-core-usepca-check', 'WClusterCore.mjs', "rd('usePCA', true, isbol,", "rd('usePCA', true, () => true,"],
-    ['M77-core-ncomp-check', 'WClusterCore.mjs', "rd('nCompNIPALS', 2, isnum,", "rd('nCompNIPALS', 2, () => true,"],
+    ['M77-core-ncomp-check', 'WClusterCore.mjs', "rd.int('nCompNIPALS', 2, { min: 1 },", "rd.int('nCompNIPALS', 2, {},"],
     //PCA(無嚴格鍵): 非一般物件整份視為未給、鍵之檢測
     ['M78-pca-reader-plain', 'WPCAMat.mjs', "let rd = getOptReader('w-cluster PCA', opt)", "let rd = getOptReader('w-cluster PCA', (typeof opt === 'object' && opt !== null && !Array.isArray(opt)) ? { ...opt } : opt)"],
     ['M79-pca-scale-check', 'WPCAMat.mjs', "rd('scale', true, isbol,", "rd('scale', true, () => true,"],
-    ['M80-pca-ncomp-check', 'WPCAMat.mjs', "rd('nCompNIPALS', 2, isnum,", "rd('nCompNIPALS', 2, () => true,"],
+    ['M80-pca-ncomp-check', 'WPCAMat.mjs', "rd.int('nCompNIPALS', 2, { min: 1 },", "rd.int('nCompNIPALS', 2, {},"],
     //kEmeans轉傳debug、funLog給選項解析
     ['M81-mat-debug-keys', 'WClusterMat.mjs', "'unusedThreshold', 'init', 'debug', 'funLog'], (key) => {", "'unusedThreshold', 'init'], (key) => {"],
+    //物件陣列之有效欄位與取值(R-OBJ-01, 第951項④): 檢測、轉值、自有鍵、無有效欄位、欄序來源
+    ['M82-obj-validate', 'WClusterCore.mjs', 'if (!isenum(v)) {', 'if (false) {'],
+    ['M83-obj-convert', 'WClusterCore.mjs', 'col[i] = Number(v)', 'col[i] = v'],
+    ['M84-obj-own-key', 'WClusterCore.mjs', 'if (!Object.prototype.propertyIsEnumerable.call(dt, k)) {', 'if (false) {'],
+    ['M85-obj-no-eff-guard', 'WClusterCore.mjs', 'if (ks.length === 0) {', 'if (false) {'],
+    ['M86-obj-keys-from-last-row', 'WClusterCore.mjs', 'for (let k of Object.keys(ltdt[0])) {', 'for (let k of Object.keys(ltdt[n - 1])) {'],
+    ['M87-obj-keys-sorted', 'WClusterCore.mjs', 'for (let k of Object.keys(ltdt[0])) {', 'for (let k of Object.keys(ltdt[0]).sort()) {'],
+    ['M88-obj-skip-first-row', 'WClusterCore.mjs', 'let dt = ltdt[i]', 'let dt = ltdt[i === 0 ? 1 : i]'],
+    ['M89-obj-read-twice', 'WClusterCore.mjs', 'col[i] = Number(v)', 'col[i] = Number(dt[k])'],
+    ['M90-obj-mat-rowmajor', 'WClusterCore.mjs', 'r[j] = cols[j][i]', 'r[j] = cols[j][n - 1 - i]'],
+    //jaccardBitset之位元判定(R-JB-01)
+    ['M91-bit-no-throw', 'jaccardBitset.mjs', 'if (b !== 0 && b !== 1) {', 'if (false) {'],
+    ['M92-bit-bool-as-number', 'jaccardBitset.mjs', 'return isenum(x) ? Number(x) : NaN', "return (isenum(x) || typeof x === 'boolean') ? Number(x) : NaN"],
+    ['M93-bit-no-isenum', 'jaccardBitset.mjs', 'return isenum(x) ? Number(x) : NaN', 'return Number(x)'],
+    ['M94-bit-range', 'jaccardBitset.mjs', 'if (b !== 0 && b !== 1) {', 'if (b !== 0 && b !== 1 && b !== 2) {'],
+    ['M97-bit-no-convert', 'jaccardBitset.mjs', 'return isenum(x) ? Number(x) : NaN', 'return isenum(x) ? x : NaN'],
+    ['M98-obj-hasown', 'WClusterCore.mjs', 'Object.prototype.propertyIsEnumerable.call(dt, k)', 'Object.prototype.hasOwnProperty.call(dt, k)'],
+    //nCompNIPALS 以 rd.int 讀取(第951項④續, R-EM-03 修訂): 預設值、描述(警告詞彙)、下界(M77、M80 已改指新寫法)
+    ['M99-core-ncomp-default', 'WClusterCore.mjs', "rd.int('nCompNIPALS', 2,", "rd.int('nCompNIPALS', 3,"],
+    ['M100-pca-ncomp-default', 'WPCAMat.mjs', "rd.int('nCompNIPALS', 2,", "rd.int('nCompNIPALS', 3,"],
+    ['M101-core-ncomp-desc', 'WClusterCore.mjs', "{ min: 1 }, 'a positive integer')", "{ min: 1 }, 'a number')"],
+    ['M102-pca-ncomp-desc', 'WPCAMat.mjs', "{ min: 1 }, 'a positive integer')", "{ min: 1 }, 'a number')"],
+    ['M103-pca-ncomp-nonint', 'WPCAMat.mjs', "rd.int('nCompNIPALS', 2, { min: 1 }, 'a positive integer')", "Math.round(rd('nCompNIPALS', 2, (x) => (typeof x === 'number' && x >= 0.5) || (typeof x === 'string' && x.trim() !== '' && Number(x) >= 0.5), 'a positive integer', '2'))"],
+    ['M95-bit-no-row-index', 'jaccardBitset.mjs', 'rows.map((v, i) => packRow(v, i))', 'rows.map((v, i) => packRow(v))'],
+    ['M96-bit-truthy', 'jaccardBitset.mjs', 'let b = toBit(v[i])', 'let b = v[i] ? 1 : 0'],
 ]
 
 fs.rmSync(outRoot, { recursive: true, force: true })

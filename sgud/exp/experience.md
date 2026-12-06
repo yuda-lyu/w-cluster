@@ -86,3 +86,22 @@
 - **測試以第三方函式庫為中介時,暫加 `Object.prototype` 之繼承鍵會被該函式庫讀走**: 驗「只讀自有屬性」時對 `seed` 暫加繼承值,`ml-kmeans` 於其自建之選項物件讀到該繼承值而失敗(非本庫所讀); 改以只經本庫程式碼之 `e-means` 驗該鍵.
 - **對拍語料之非決定性來源**: 無效或 `null` 之 `seed`(e-means改隨機初始化)使舊版對舊版即不同,語料中之此類案先移除、改由單元測試驗; 對拍同時以兩個基準(前輪成果、HEAD)各跑一次,「非改變處置之案」對兩者皆須逐位相同.
 - **K4 轉換之變異存活之因**: `batchSize` 經 `Math.min` 等隱式轉換,`resolveRecipe` 之結果看不出 `parseOpt` 是否已轉換; 原先由 `seed` 之斷言附帶殺死,`seed` 改走嚴格讀取後該變異存活——補直接斷言 `parseOpt` 之回傳值型別.
+
+## 2026-12-06 物件陣列之有效欄位與取值、`jaccardBitset` 之位元判定、`rd.strictInt`(第951項④,下游盤查wr1206之CL1、CL2、CL4、CL6)
+
+- **lodash `each`/`values` 對「`length` 為非負整數」之物件當類陣列**: 只有 `length` 值為非負整數時發作(浮點值不發作);初版測試資料以浮點值為 `length`,修前不紅(無鑑別力); 改以整數值(原第0欄乘100取整)後修前紅. 另: 發作時三mode之現象不同——`k-medoids` 靜默回空 `keys` 與無意義分群、`k-means` 拋 `Argument out of range`、`e-means` 拋 `invalid data[0]: must be a non-empty array`; 稿內之「只拋錯」說法須依各mode實測. `length` 值極大(如 2^31)時舊碼之走訪近似無窮迴圈,故不以之跑修前版,改用 2^20 量級之整數.
+- **同一函數另有兩個盤查未列之缺陷**(實測): ①欄之去留依標記字串出現在首列或末列而不同(首列之 `'-'` 使該欄被保留並以字串參與距離);②僅部分列才有之欄被保留(各列缺不同欄而個數相同時值錯位,個數不同時依mode拋錯或以不等長向量靜默計算). 新規則「有效欄位 = 每列皆有且每格為有效數字」一併收斂; 欄名只需取自首列(其餘列才有之欄不可能各列皆有),故用 `Object.keys(ltdt[0])` 即可,不需 `getltdtkeys` 之聯集.
+- **欄序與改前逐位相同之論證**: 改前 `ks` 為普通物件(整數形式之鍵先遞增、其餘依首見順序),改後取自首列之 `Object.keys`(同一規則); 有效欄位必在首列,故兩者之序相同(測試「欄序」於修前即綠,L3 之 `objkeys` 資料集 821 案同).「欄序依首列」另以其餘列(含末列)之鍵插入順序不同之案守住(變異 M86 `Object.keys(ltdt[n - 1])`)——否則取任一列之鍵之變異於各列順序相同之資料下存活.
+- **「檢測之值即使用之值」要求每格只讀一次**: 改為一次走訪同時檢測與轉值(欄為單位,首個無效即放棄該欄),以存取器計數(首次讀得有效字串、其後讀得非數字)驗證;「讀兩次」之變異(M89 `Number(dt[k])`)被殺.
+- **`rd.strictInt` 對 `Number(rd.strict(…, iseint))` 之逐值差異(對 92 個輸入實測)只有 `-0`/`'-0'`**: `cint` 後 `-0` 為 `0`; 其餘(含 `'1e3'`、`' 7 '`、`'+7'`、安全整數邊界、2^53 起之無效值)結果與訊息逐字相同. `seed` 為 `-0` 與 `0` 之分群結果相同(k-means、e-means 各 4 種寫法驗過).
+- **`jaccardBitset` 之位元判定**: `v[i]` 之真假使 `'0'`、`true`、`2`、`'x'` 皆為1位元; 改為 `isenum`+`Number` 取候選值、`packRow` 只受理 0 或 1(曾設 number 之 `0`/`1` 快路徑,實測每趟 2000x2000 格 29.7 對 29.4 ms 無差別,且其各變異於 mutcheck 全存活而移除),布林依K5拒收(`isenum(true)` 為 false),不以「布林當1/0」另開例外——若日後須收布林,須先改規格而非本函數. 錯誤訊息要帶列索引,故內部 `packRow(v, ri)` 供 `packBits`(匯出,簽章不變)與 `jaccardBitset` 共用.
+- **改 CRLF 檔之變異錨點不得含換行**: `WClusterCore.mjs`、`README.md`、`WCluster.mjs` 為 CRLF,`WEmeans.mjs`、`jaccardBitset.mjs`、測試檔為 LF(`git ls-files --eol` 查; Bash 中 `grep -c $'\r'` 在此殼層不可靠,會對每行皆命中); 變異錨點取單行片段.
+- **對拍工具之自證**: 同一根跑兩次 0 差異、多一案、少一案、加 1 ulp、少一個群成員各被偵測; 另以 4 種植入新版之變異(欄序排序、`kNumber` 去上限、值經 `Math.fround`、`seed` 改寬鬆)驗語料之可觀察性(各 138/9/661/33 案不同)——語料中「欄名為整數形式與含空白點之欄」「seed 取多種寫法」「無效 opt 113案」缺一則對應變異不可見.
+
+## 2026-12-06 `nCompNIPALS` 改 `rd.int`(第951項④續,CL3)
+
+- **改前現況先實測再定處置**(`nCompNIPALS` 交給 `ml-pca` 前之值 = `cint(isnum 通過之值)`): `0` 與負數以 `ml-matrix` 原生訊息拒收(`Submatrix indices are out of range`、`First argument must be a positive number or an array`),`cint` 為四捨五入而非取整(`0.5` 得1、`1.5` 得2、`2.9` 得3、`3.1` 得3),`'0x3'` 得3,`Infinity` 得 `Number.MAX_VALUE` 而以回顯該數值之維度訊息拒收. 改為 `rd.int(…, { min: 1 })` 後無效者一律取預設2: `0.5`、`2.9`、`3.1`、`'0x3'` 由原本之1、3、3、3 維變為2 維(有效輸入不變),`1.5`、`'1.5'` 恰與原取整結果同為2(L3 中屬「改前改後相同」之 10 案,非缺陷情境之漏網).
+- **同一鍵有兩處讀取(Core 與 `WPCAMat`)時,結果層互為備援**: Core 先以 `rd.int` 轉為有效整數再交 `WPCAMat`,後者再以 `rd.int` 讀一次——只改 Core 之下界(`{ min: 1 }` → `{}`)時,`0` 經 `WPCAMat` 再被判無效而取2,L3 結果層看不出(對拍 0 差異); 只有 `opt.debug` 警告之來源 tag(`w-cluster cluster` 對 `w-cluster PCA`)區分得出,故測試須含「cluster 入口對 `0` 發出 cluster 之警告」之案(M77 由它殺死),`WCluster.PCA` 入口另以 `0` 之結果案殺 M80.
+- **警告詞彙被既有測試逐字釘住**: `unit-optRead.test.mjs` 兩案以 `must be a number` 逐字比對警告,改讀取方式前先 Grep 該詞彙(Step 2 第6點),先改寫斷言即得「改前紅」證據.
+- **變異批次之測試檔清單須隨新增測試檔更新**: `test/tools/mutate-eMeans.mjs` 之 `testFiles` 為固定清單,新增 `unit-nComp.test.mjs` 後未列入時 M77、M80、M103 於批次中假存活(它們專屬之案不在被跑之檔內); 加入後 105/105 被殺. 新增測試檔時同步檢查該清單.
+- **`WClusterMat.mjs:204-208` 之 `isnum(kNumber)`/`cint(kNumber)` 不屬同類**: 它重檢 Core 已以 `rd.strictInt` 嚴格檢測並轉值之 `kNumber`(內部,CL8),非讀 opt,不動.

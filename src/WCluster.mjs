@@ -8,7 +8,7 @@ import WClusterCore from './WClusterCore.mjs'
  * @param {Array} data 輸入數據陣列
  * @param {Object} [opt={}] 輸入設定物件，預設{}；須為一般物件(原型為Object.prototype或null)，只讀其自有屬性且每鍵只讀一次，讀取拋錯之鍵視為未提供；opt為undefined、null或非一般物件(陣列、函數、類別實例、Date、已撤銷之Proxy等)時整份視為未提供(各鍵取預設，不報錯)；opt.debug恰為true時，各鍵給了非預期之輸入另經opt.funLog(函數，未給則console.warn)輸出警告(不含輸入值)
  * @param {Boolean} [opt.scale=true] 輸入是否對數據正規化布林值，預設true
- * @param {Number} [opt.nCompNIPALS=2] 輸入指定降維的維度整數，不能超過數據的維度(各列有效元素數量)，預設2
+ * @param {Number} [opt.nCompNIPALS=2] 輸入指定降維的維度正整數(數字或數字字串，轉換後使用)，不能超過數據的維度(各列有效元素數量，超過則reject，訊息為nCompNIPALS[N] is more than the dimension[D] of data)，預設2；給了而無效(0、負數、非整數如1.5、非數字字串、Infinity、NaN、布林等)視為未提供而取預設2，不報錯(opt.debug恰為true時另經opt.funLog警告，不含輸入值)
  * @return {Promise} 回傳Promise，resolve回傳指定維數數值的陣列，reject回傳錯誤訊息
  * @example
  *
@@ -29,10 +29,10 @@ async function PCA(data, opt = {}) {
 /**
  * 針對數據陣列做分群
  *
- * @param {Array} data 輸入數據陣列，可輸入純數據陣列(mat)或物件陣列(ltdt)
+ * @param {Array} data 輸入數據陣列，可輸入純數據陣列(mat)或物件陣列(ltdt)；物件陣列時只取「有效欄位」：每一列皆有該欄(自有可列舉欄位，欄名可為任意字串，含length)且各列之值皆為有效數字(有限數字，或去頭尾空白後為十進位寫法之數字字串如'12.5'、'1e3'，以wsemi isenum判定，檢測通過後轉為數字使用)；欄中任一列缺該欄、或值為null、undefined、布林、NaN、±Infinity、'0x10'、'Infinity'、'-'等標記字串者整欄略過(與該列為第幾列無關，各列欄集合不一致時只取各列皆有之數值欄，不補值)，其餘欄位(如名稱欄)不參與分群；無任何有效欄位則reject，訊息為data has no effective numeric column；純數據陣列(mat)之元素不經篩選與轉值
  * @param {Object} [opt={}] 輸入設定物件，預設{}；須為一般物件(原型為Object.prototype或null)，只讀其自有屬性且每鍵只讀一次；opt為undefined、null視為未提供，為非一般物件(陣列、函數、類別實例、Date、已撤銷之Proxy等)則reject，訊息為invalid opt: must be a readable object(因有kNumber、seed兩個給了而無效即拒之鍵)；kNumber、seed之外之鍵讀取拋錯(存取器拋錯)或給了非預期之輸入視為未提供，取預設；opt.debug恰為true時，各鍵給了非預期之輸入另經opt.funLog(函數，未給則console.warn)輸出警告(不含輸入值，同鍵每個行程一次)
  * @param {Number} [opt.kNumber=2] 輸入指定分群數整數(數字或數字字串)，須為1至數據列數，預設2(數據僅1列時為1)；給了而無效(非整數、超出範圍、BigInt、包裝物件等)則reject，訊息為invalid opt.kNumber: must be an integer from 1 to the number of data rows；undefined、null視為未提供
- * @param {Number} [opt.nCompNIPALS=2] 輸入指定降維的維度整數，不能超過數據的維度(各列有效元素數量)，預設2
+ * @param {Number} [opt.nCompNIPALS=2] 輸入指定降維的維度正整數(數字或數字字串，轉換後使用)，僅於usePCA為true時生效，不能超過數據的維度(各列有效元素數量，超過則reject，訊息為nCompNIPALS[N] is more than the dimension[D] of data)，預設2；給了而無效(0、負數、非整數如1.5、非數字字串、Infinity、NaN、布林等)視為未提供而取預設2，不報錯(opt.debug恰為true時另經opt.funLog警告，不含輸入值)
  * @param {String} [opt.mode='k-medoids'] 輸入分群方法字串，可為'k-means'、'k-medoids'、'e-means'，k-means受初始隨機群中心影響較大，e-means為論文(Bessa et al., arXiv:2611.09501)之EMA小批次k-means(純JavaScript、僅用CPU、單執行緒，批次大小與步長依論文縮放律自動決定、無需調參，群數大且資料量大時以較少之走訪次數達到相近或較低之誤差，詳見README之評測)，預設'k-medoids'
  * @param {Boolean} [opt.usePCA=true] 輸入分群前是否先對數據做PCA降維布林值，預設true；若使用自訂非歐距離(如Jaccard對二元向量)應設為false，以保留原始數據語意
  * @param {Function} [opt.funDist] 輸入自訂距離函數，函數接收兩數據陣列(t1,t2)並回傳兩者距離數值，僅於mode為'k-medoids'時生效，未提供時底層採用歐氏(euclidean)距離
@@ -44,7 +44,7 @@ async function PCA(data, opt = {}) {
  * @param {String} [opt.batchLaw='auto'] 輸入批次大小之縮放律字串，可為'auto'、'throughput'、'quality'，僅於mode為'e-means'且未提供batchSize時生效，'auto'於維度不大於16時用'quality'(批次約小8倍、更新次數較多)，否則用'throughput'，預設'auto'
  * @param {Number} [opt.unusedThreshold] 輸入群復活門檻(質量低於平均質量之此比例之群視為未使用而以分裂其他群復活)，0為不復活，僅於mode為'e-means'時生效，未提供時維度不大於2為0、否則為0.1
  * @param {String} [opt.init='random'] 輸入e-means之初始中心選取方式字串，可為'random'(論文作法，不放回隨機取k列)或'k-means++'(貪婪k-means++，每個新中心自2+floor(ln k)個依D^2抽取之候選中取使總平方距離最小者)，其餘值視為未提供，僅於mode為'e-means'時生效，預設'random'；'k-means++'於群分離明顯之混合資料(尤其資料列數不大或k不小)較不易落入局部解(評測見README)，代價是初始化需約2+ln k個走訪之距離計算(評測之預設nEpochs為5時，總CPU時間約為隨機初始化之2.5~4倍，約為評測對照組Lloyd k-means 25次走訪(隨機初始化)之0.65~0.85倍，詳見README)
- * @return {Promise} 回傳Promise，resolve回傳分群後結果物件，keys代表分群有使用到的欄位，ginds代表分群後的指標陣列，gltdt代表分群後的物件陣列，gmat代表分群後的數據陣列(usePCA為true時為PCA降維後數據，可例如取最左2欄代表x,y繪製二維分佈圖；usePCA為false時為原始數據)，reject回傳錯誤訊息；mode為'e-means'時，數據之元素須為有效數字(數字或數字字串，絕對值不大於1e100)，否則reject，訊息如invalid data[1][2]: must be a valid number(只帶位置不帶輸入值)，kNumber非1至數據長度之整數(數字或數字字串)、seed非安全整數時reject(給了而無效即拒，不改用預設)，其他e-means選項非預期之輸入視為未提供；ginds依群編號排列且不含空群，nEpochs不小於1時各群之中心為該群成員之平均(論文演算法1收尾步驟)；usePCA為true時沿用既有之PCA前處理(其輸入檢測不屬e-means，例如數字字串須搭配usePCA為false)
+ * @return {Promise} 回傳Promise，resolve回傳分群後結果物件，keys代表分群有使用到的欄位，ginds代表分群後的指標陣列，gltdt代表分群後的物件陣列，gmat代表分群後的數據陣列(usePCA為true時為PCA降維後數據，可例如取最左2欄代表x,y繪製二維分佈圖；usePCA為false時為原始數據；物件陣列時為各有效欄位轉為數字後之數據)，reject回傳錯誤訊息；mode為'e-means'時，數據之元素須為有效數字(數字或數字字串，絕對值不大於1e100)，否則reject，訊息如invalid data[1][2]: must be a valid number(只帶位置不帶輸入值)，kNumber非1至數據長度之整數(數字或數字字串)、seed非安全整數時reject(給了而無效即拒，不改用預設)，其他e-means選項非預期之輸入視為未提供；ginds依群編號排列且不含空群，nEpochs不小於1時各群之中心為該群成員之平均(論文演算法1收尾步驟)；純數據陣列(mat)且usePCA為true時沿用既有之PCA前處理(其輸入檢測不屬e-means，例如mat內之數字字串須搭配usePCA為false；物件陣列之數字字串欄已依data之說明轉為數字，不受此限)
  * @example
  *
  * let mat = [
