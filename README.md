@@ -8,8 +8,21 @@ A tool for data PCA(Principle Component Analysis) and cluster(K-Means, K-Medoids
 [![npm download](https://img.shields.io/npm/dm/w-cluster.svg)](https://npmjs.org/package/w-cluster) 
 [![jsdelivr download](https://img.shields.io/jsdelivr/npm/hm/w-cluster.svg)](https://www.jsdelivr.com/package/npm/w-cluster)
 
-## Documentation
-To view documentation or get support, visit [docs](https://yuda-lyu.github.io/w-cluster/global.html).
+## 定位
+資料主成分分析(PCA)與K-Means/K-Medoids分群之工具套件
+
+## 何時用 / 不適用
+- 適用:多欄數值資料做主成分分析(PCA)降維
+- 適用:依各列數值之相似度做K-Means、K-Medoids或e-means分群
+- 適用:以自訂距離函數做可重現之K-Medoids分群(PAM;資料量大用CLARA並給`seed`),0/1列可用`phiBitset`之phi距離(依兩列是否同步)
+- 適用:Node.js與瀏覽器皆可使用(瀏覽器另有以Web Worker執行之範例)
+- 不適用:迴歸與一般統計分析請用`w-statistic`;最佳化與搜尋請用`w-optimization`;空間內插請用`w-kriging`
+- 不適用:不含階層式分群與DBSCAN
+
+## API 一覽
+<!-- wpt:api:start files=WCluster.mjs,pamMedoids.mjs,claraMedoids.mjs,phiBitset.mjs -->
+(發布時由 modifyReadme 依 JSDoc 產生)
+<!-- wpt:api:end -->
 
 ## Example
 To view some examples for more understanding, visit examples:
@@ -19,39 +32,6 @@ To view some examples for more understanding, visit examples:
 > **cluster:** [ex-cluster.html](https://yuda-lyu.github.io/w-cluster/examples/ex-cluster.html) [[source code](https://github.com/yuda-lyu/w-cluster/blob/master/docs/examples/ex-cluster.html)]
 
 > **cluster with web worker:** [ex-cluster-webworker.html](https://yuda-lyu.github.io/w-cluster/examples/ex-cluster-webworker.html) [[source code](https://github.com/yuda-lyu/w-cluster/blob/master/docs/examples/ex-cluster-webworker.html)] * WebWorkers(from blob) does not support IE11.
-
-## Breaking changes
-
-#### Next release: columns of object rows (`WCluster.cluster`) and the bits of `jaccardBitset`
-When `data` is an array of objects, the clustered columns are now picked and read like this (the same for `'k-medoids'`, `'k-means'` and `'e-means'`, with `usePCA` true or false):
-- **An effective column is a column that every row has (own enumerable key) and whose value in every row is a valid number**: a finite number, or a decimal number string such as `'12.5'`, `' 7 '`, `'1e3'` (wsemi `isenum`). A valid value is converted with `Number` and only the converted value is used; before, a numeric string was handed on as a string, so `'k-means'` and (with the default `usePCA: true`) every mode failed with `Input data contains non-numeric values`, while `'k-medoids'` and `'e-means'` with `usePCA: false` worked on the coerced values and returned strings in `gmat`. `'0x10'`, `'Infinity'`, `Infinity`, `'1e400'` and `'1e-400'` are not valid numbers: such a column is skipped (before, it was clustered and the distances became `NaN` or wrong).
-- **A column is skipped as a whole** when any row lacks it or holds a value that is not a valid number (`null`, `undefined`, a boolean, `NaN`, a marker string such as `'-'`, ...). Before, the decision depended on the row the bad value was in: a `'-'` in the first row kept the column (and the string was clustered), a `'-'` in a later row dropped it.
-- **Rows that do not all have the same columns** are no longer a problem: only the columns that every row has are used, and each row's values are read in the same column order. Before, a column that some rows lacked was kept, so rows lacking different columns (same count) were silently mis-aligned and rows lacking a different number of columns made the call fail with `Inconsistent array dimensions`.
-- **A column named `length` works** (before, a row whose `length` was a non-negative integer was walked like an array: `'k-medoids'` returned an empty `keys` and meaningless groups without any error, `'k-means'` failed with `Argument out of range` and `'e-means'` with `invalid data[0]: must be a non-empty array`).
-- **No effective column at all** now rejects with `data has no effective numeric column` (before, `'k-medoids'` with `usePCA: false` clustered empty vectors without error).
-- Unchanged: the result for valid numeric input (columns that are finite numbers in every row, other columns holding non-numeric values in every row) is bit-identical; the order of `keys` (integer-like names first in ascending order, then the order of the first row) and `gltdt` are unchanged. A matrix (array of arrays) is not checked or converted here, as before.
-- `kNumber` and `seed` are read with wsemi `getOptReader` `rd.strictInt` (same checks and messages as before); the only difference is that a `seed` of `-0` or `'-0'` is now `0` (the result is the same).
-
-`jaccardBitset(rows)` (`src/jaccardBitset.mjs`) now decides each bit as a number: an element must be `0` or `1`, as a number or a numeric string (`0`, `1`, `'0'`, `'1'`, `' 1 '`, `'1.0'`; converted with `Number`). Before, any truthy element was a 1 bit, so the string `'0'` was a 1 bit and `[['0','1'],['1','0']]` had distance 0 instead of 1. Booleans are not numbers (`true`/`false` are not read as 1/0) and every other value (`null`, `undefined`, `NaN`, `2`, `0.5`, `'x'`, `''`, ...) is rejected with `invalid rows[i][j]: must be 0 or 1` (the message never contains the value); before, booleans and any other truthy value were accepted as a 1 bit and any other falsy value as a 0 bit. The result for rows of `0`/`1` numbers is bit-identical.
-
-#### Next release: `nCompNIPALS` (`WCluster.PCA`, `WCluster.cluster` with `usePCA: true`)
-`nCompNIPALS` (the number of dimensions kept by the PCA) is now read as a **positive integer** (a number or a numeric string, converted with `Number` before use) with wsemi `getOptReader` `rd.int`, like the other keys that are not checked strictly: a given but invalid value is treated as not given and replaced by the default `2`, without an error (with `opt.debug: true` a fixed-wording warning `invalid opt.nCompNIPALS: must be a positive integer, using default 2` is reported through `opt.funLog` or `console.warn`, never containing the value). Before, the value was only checked with `isnum` and then rounded with `cint` and handed to `ml-pca` as it was:
-- `0`, `-1`, `-2` and other non-positive numbers (also `'0'`, `'-1'`) made the call fail with the native messages of the underlying library (`Submatrix indices are out of range`, `First argument must be a positive number or an array`); now the default `2` is used.
-- A non-integer was silently rounded (`1.5` and `'1.5'` gave 2 dimensions, `2.9` gave 3, `0.5` gave 1, `3.1` gave 3); now it is not valid and the default `2` is used (so `2.9` now gives 2 dimensions, `3.1` and `0.5` too).
-- `Infinity` and `'Infinity'` failed with `nCompNIPALS[1.7976931348623157e+308] is more than the dimension[…] of data`; a hexadecimal, binary or octal string such as `'0x3'` was read as a number (3); now all of them are not valid and the default `2` is used.
-- Unchanged: a valid positive integer, as a number or a numeric string (`3`, `'3'`, `' 3 '`, `'+3'`, `'3.0'`), gives the same result bit for bit; a valid value larger than the number of dimensions of the data (for example `5` for 4 columns) is still rejected with `nCompNIPALS[5] is more than the dimension[4] of data` (the upper limit depends on the data, not on `opt`, and it is not replaced by the default); the default `2` and `null`/`undefined` as "not given" are unchanged.
-
-#### Next release: how `opt` is read and checked (`WCluster.cluster`, `WCluster.PCA`)
-Every key of `opt` is now read with wsemi `getOptReader` (the state of `opt` itself is judged by it, there are no hand-written type checks): only the **own properties of a plain object** (prototype `Object.prototype` or `null`, the `Object.prototype` of another realm included) are read, **each key once**. `undefined` and `null` mean "not given".
-- **`kNumber` and `seed` are now checked strictly (given but invalid is rejected, no longer replaced by a default).**
-  - `kNumber` fixes the number of clusters: it must be an integer (number or numeric string) from 1 to the number of data rows, otherwise the promise is rejected with `invalid opt.kNumber: must be an integer from 1 to the number of data rows`. Before, `mode: 'e-means'` silently replaced every invalid value by 2, and `'k-means'`/`'k-medoids'` rounded `3.7` to 4, read `'0x3'` as 3, replaced `'x'` or `true` by 2 and failed with the message of the underlying library for a value that was too large or not positive.
-  - `seed` fixes reproducibility (`mode: 'k-means'` or `'e-means'`; `'k-medoids'` does not use it and does not read it): it must be a safe integer (number or numeric string, converted before use), otherwise the promise is rejected with `invalid opt.seed: must be a safe integer`. Before, `'e-means'` silently fell back to a random start, and `'k-means'` handed the value to the underlying library as it was (a numeric string such as `'7'` or `NaN` made it fail with the library's own message).
-  - The messages never contain the given value.
-- **`WCluster.cluster` rejects an `opt` that is not a plain object** (an array, a function, a class instance, a `Date`, an object that only inherits its keys, a revoked `Proxy`, a `Proxy` whose `getPrototypeOf` trap throws, a string or a number, ...) with `invalid opt: must be a readable object`. Before, the keys of such an object were read as they were (and a revoked `Proxy` made the call fail with the native `TypeError`). `undefined` and `null` are still accepted as "not given".
-- **`WCluster.PCA` treats an `opt` that is not a plain object as not given** (every key takes its default, no error), because it has no key that must be checked strictly.
-- The other keys (`mode`, `usePCA`, `funDist`, `useMethod`, `scale` and the e-means options; `nCompNIPALS` too, see the section above for its own check) keep their defaults (an unexpected value is treated as not given). New: a key whose getter throws is treated as not given instead of making the call reject, and a key that is only inherited (for example added to `Object.prototype`) is no longer read.
-- **`opt.debug` / `opt.funLog` (new):** when `opt.debug` is exactly `true`, every key that was given an unexpected value is reported once per process through `opt.funLog(message, { fn, reason, key })` (or `console.warn` when no `funLog` is given); the message only names the function, the key, the expected kind and the default used, never the value. `WCluster.cluster` forwards `debug` and `funLog` to the e-means option parser.
-- Unchanged: the result for every valid input.
 
 ## Installation
 
@@ -414,6 +394,33 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
+#### Example for PAM and CLARA (k-medoids with a distance function) and the phi distance of 0/1 rows:
+These functions are imported from their own files (not part of the `WCluster` object, like `jaccardBitset`). Points are given by their count `n` and a distance function `funDist(i, j)` of two point indexes (called only with `i !== j`; `pamMedoids` calls each pair once, `claraMedoids` may call a pair again; it must be symmetric and return a non-negative finite number, otherwise an error `invalid funDist(i, j): must return a non-negative finite number` is thrown). The distance of a point to itself is always 0. If the distance sums overflow to `Infinity` (in PAM: the sum of distances from every point to all others, even when the cost for `k > 1` would be finite; in CLARA also the total cost of a sample), an error `invalid funDist: must return distances whose sum is finite` is thrown.
+- `pamMedoids(n, funDist, k, opt)` (`src/pamMedoids.mjs`): PAM (BUILD + SWAP, the swap computed as in FastPAM1). BUILD always picks exactly `k` medoids (also when the gain is 0, for example with duplicate points); SWAP takes the best swap of each round and stops when the decrease is not larger than `opt.tol` (default `1e-12`; an absolute value, give a larger one for distances far above 1). Ties (equal floating-point values) go to the smaller index; a point belongs to its nearest medoid, ties to the medoid at the smaller position (so with duplicate points a later medoid may have no member). `opt.maxIter` (default `100000`, `0` = BUILD only). Returns `{ medoids, assign, cost, iters }` (`assign[i]` is the position in `medoids`). It builds the full `n × n` distance matrix (8·n² bytes).
+- `claraMedoids(n, funDist, k, opt)` (`src/claraMedoids.mjs`): CLARA; `opt.nSamples` samples (default 5) of `opt.sampleSize` points (default `40 + 2k`, at most `n`), each solved by the PAM above; from the second sample on, the sample holds the best medoids so far; every point is then assigned and the sample with the smallest total distance wins. `opt.seed` (a safe integer) makes it reproducible (mulberry32, 32-bit output ÷ 2^32); a given but invalid `seed` and an `opt` that is not a plain object are rejected (`invalid opt.seed: must be a safe integer`, `invalid opt: must be a readable object`); without `seed`, `Math.random` is used. Returns `{ medoids, assign, cost, bestSample, sampleCosts, iters }`.
+- `phiBitset(rows)` (`src/phiBitset.mjs`): the phi coefficient (the Pearson correlation of two 0/1 rows, `phi = (N·n11 − n1·n2) ÷ sqrt(n1·(N − n1)·n2·(N − n2))`) on packed bits, as the distance `1 − phi` (0 to 2). A row that is all 0 or all 1 has no defined correlation: its phi is 0 (distance 1). Elements must be `0` or `1` (number or numeric string), as in `jaccardBitset`. Returns `{ data, nBits, funDist, funDistIndex }`: `funDist(t1, t2)` takes two packed rows (for `WCluster.cluster` with `usePCA: false`), `funDistIndex(i, j)` takes two row indexes, numbers or numeric strings (for `pamMedoids` and `claraMedoids`).
+
+Why not the bundled k-medoids port (`src/k-medoids`, used by `WCluster.cluster`)? Its `pam_build` stops early when the gain is not positive (fewer than `k` medoids with duplicate points), and its `fastpam1` swaps on any negative change without a tolerance, so rounding noise can trigger a swap that does not change the total distance but does change the medoids and labels; it has no CLARA and no seeded sampling. The npm package `k-medoids` (1.0.8) starts from the first `k` distinct elements and takes each improving swap as soon as it finds one (no BUILD, no best swap), has no CLARA and rejects `k >= n`.
+
+```alias
+import pamMedoids from 'w-cluster/src/pamMedoids.mjs'
+import claraMedoids from 'w-cluster/src/claraMedoids.mjs'
+import phiBitset from 'w-cluster/src/phiBitset.mjs'
+
+let xs = [0, 1, 2, 10, 11, 12]
+console.log(pamMedoids(xs.length, (i, j) => Math.abs(xs[i] - xs[j]), 2))
+// => { medoids: [ 1, 4 ], assign: [ 0, 0, 0, 1, 1, 1 ], cost: 4, iters: 1 }
+
+let ys = [0, 1, 2, 10, 11, 12, 20, 21, 22]
+let r = claraMedoids(ys.length, (i, j) => Math.abs(ys[i] - ys[j]), 3, { seed: 1, sampleSize: 7, nSamples: 3 })
+console.log(r.medoids.slice().sort((a, b) => a - b), r.cost, r.sampleCosts, r.bestSample)
+// => [ 1, 4, 7 ] 6 [ 7, 7, 6 ] 2
+
+let { funDistIndex } = phiBitset([[1, 1, 0, 0], [1, 1, 0, 0], [0, 0, 1, 1], [1, 0, 1, 0]])
+console.log(funDistIndex(0, 1), funDistIndex(0, 2), funDistIndex(0, 3))
+// => 0 2 1
+```
+
 ### In a browser(UMD module):
 
 Add script for w-cluster.
@@ -426,3 +433,62 @@ Add script for w-cluster.
 <script src="https://yuda-lyu.github.io/w-cluster/dist/w-cluster.wk.umd.js"></script>
 
 ```
+
+## 用法
+
+```alias
+import WCluster from 'w-cluster'
+
+let mat = [
+    [1.0, 2.0, 3.0],
+    [1.1, 2.1, 2.9],
+    [8.0, 9.0, 9.5],
+    [8.2, 9.1, 9.4],
+]
+
+//PCA: 保留前2個主成分
+let rp = await WCluster.PCA(mat, { nCompNIPALS: 2 })
+console.log(rp.length, rp[0].length)
+// => 4 2
+
+//K-Medoids分成2群, ginds為各群之列指標
+let rc = await WCluster.cluster(mat, { mode: 'k-medoids', kNumber: 2, nCompNIPALS: 2 })
+console.log(rc.ginds)
+// => [ [ 2, 3 ], [ 0, 1 ] ]
+```
+
+## Breaking changes
+
+#### Next release: columns of object rows (`WCluster.cluster`) and the bits of `jaccardBitset`
+When `data` is an array of objects, the clustered columns are now picked and read like this (the same for `'k-medoids'`, `'k-means'` and `'e-means'`, with `usePCA` true or false):
+- **An effective column is a column that every row has (own enumerable key) and whose value in every row is a valid number**: a finite number, or a decimal number string such as `'12.5'`, `' 7 '`, `'1e3'` (wsemi `isenum`). A valid value is converted with `Number` and only the converted value is used; before, a numeric string was handed on as a string, so `'k-means'` and (with the default `usePCA: true`) every mode failed with `Input data contains non-numeric values`, while `'k-medoids'` and `'e-means'` with `usePCA: false` worked on the coerced values and returned strings in `gmat`. `'0x10'`, `'Infinity'`, `Infinity`, `'1e400'` and `'1e-400'` are not valid numbers: such a column is skipped (before, it was clustered and the distances became `NaN` or wrong).
+- **A column is skipped as a whole** when any row lacks it or holds a value that is not a valid number (`null`, `undefined`, a boolean, `NaN`, a marker string such as `'-'`, ...). Before, the decision depended on the row the bad value was in: a `'-'` in the first row kept the column (and the string was clustered), a `'-'` in a later row dropped it.
+- **Rows that do not all have the same columns** are no longer a problem: only the columns that every row has are used, and each row's values are read in the same column order. Before, a column that some rows lacked was kept, so rows lacking different columns (same count) were silently mis-aligned and rows lacking a different number of columns made the call fail with `Inconsistent array dimensions`.
+- **A column named `length` works** (before, a row whose `length` was a non-negative integer was walked like an array: `'k-medoids'` returned an empty `keys` and meaningless groups without any error, `'k-means'` failed with `Argument out of range` and `'e-means'` with `invalid data[0]: must be a non-empty array`).
+- **No effective column at all** now rejects with `data has no effective numeric column` (before, `'k-medoids'` with `usePCA: false` clustered empty vectors without error).
+- Unchanged: the result for valid numeric input (columns that are finite numbers in every row, other columns holding non-numeric values in every row) is bit-identical; the order of `keys` (integer-like names first in ascending order, then the order of the first row) and `gltdt` are unchanged. A matrix (array of arrays) is not checked or converted here, as before.
+- `kNumber` and `seed` are read with wsemi `getOptReader` `rd.strictInt` (same checks and messages as before); the only difference is that a `seed` of `-0` or `'-0'` is now `0` (the result is the same).
+
+`jaccardBitset(rows)` (`src/jaccardBitset.mjs`) now decides each bit as a number: an element must be `0` or `1`, as a number or a numeric string (`0`, `1`, `'0'`, `'1'`, `' 1 '`, `'1.0'`; converted with `Number`). Before, any truthy element was a 1 bit, so the string `'0'` was a 1 bit and `[['0','1'],['1','0']]` had distance 0 instead of 1. Booleans are not numbers (`true`/`false` are not read as 1/0) and every other value (`null`, `undefined`, `NaN`, `2`, `0.5`, `'x'`, `''`, ...) is rejected with `invalid rows[i][j]: must be 0 or 1` (the message never contains the value); before, booleans and any other truthy value were accepted as a 1 bit and any other falsy value as a 0 bit. The result for rows of `0`/`1` numbers is bit-identical.
+
+#### Next release: `nCompNIPALS` (`WCluster.PCA`, `WCluster.cluster` with `usePCA: true`)
+`nCompNIPALS` (the number of dimensions kept by the PCA) is now read as a **positive integer** (a number or a numeric string, converted with `Number` before use) with wsemi `getOptReader` `rd.int`, like the other keys that are not checked strictly: a given but invalid value is treated as not given and replaced by the default `2`, without an error (with `opt.debug: true` a fixed-wording warning `invalid opt.nCompNIPALS: must be a positive integer, using default 2` is reported through `opt.funLog` or `console.warn`, never containing the value). Before, the value was only checked with `isnum` and then rounded with `cint` and handed to `ml-pca` as it was:
+- `0`, `-1`, `-2` and other non-positive numbers (also `'0'`, `'-1'`) made the call fail with the native messages of the underlying library (`Submatrix indices are out of range`, `First argument must be a positive number or an array`); now the default `2` is used.
+- A non-integer was silently rounded (`1.5` and `'1.5'` gave 2 dimensions, `2.9` gave 3, `0.5` gave 1, `3.1` gave 3); now it is not valid and the default `2` is used (so `2.9` now gives 2 dimensions, `3.1` and `0.5` too).
+- `Infinity` and `'Infinity'` failed with `nCompNIPALS[1.7976931348623157e+308] is more than the dimension[…] of data`; a hexadecimal, binary or octal string such as `'0x3'` was read as a number (3); now all of them are not valid and the default `2` is used.
+- Unchanged: a valid positive integer, as a number or a numeric string (`3`, `'3'`, `' 3 '`, `'+3'`, `'3.0'`), gives the same result bit for bit; a valid value larger than the number of dimensions of the data (for example `5` for 4 columns) is still rejected with `nCompNIPALS[5] is more than the dimension[4] of data` (the upper limit depends on the data, not on `opt`, and it is not replaced by the default); the default `2` and `null`/`undefined` as "not given" are unchanged.
+
+#### Next release: how `opt` is read and checked (`WCluster.cluster`, `WCluster.PCA`)
+Every key of `opt` is now read with wsemi `getOptReader` (the state of `opt` itself is judged by it, there are no hand-written type checks): only the **own properties of a plain object** (prototype `Object.prototype` or `null`, the `Object.prototype` of another realm included) are read, **each key once**. `undefined` and `null` mean "not given".
+- **`kNumber` and `seed` are now checked strictly (given but invalid is rejected, no longer replaced by a default).**
+  - `kNumber` fixes the number of clusters: it must be an integer (number or numeric string) from 1 to the number of data rows, otherwise the promise is rejected with `invalid opt.kNumber: must be an integer from 1 to the number of data rows`. Before, `mode: 'e-means'` silently replaced every invalid value by 2, and `'k-means'`/`'k-medoids'` rounded `3.7` to 4, read `'0x3'` as 3, replaced `'x'` or `true` by 2 and failed with the message of the underlying library for a value that was too large or not positive.
+  - `seed` fixes reproducibility (`mode: 'k-means'` or `'e-means'`; `'k-medoids'` does not use it and does not read it): it must be a safe integer (number or numeric string, converted before use), otherwise the promise is rejected with `invalid opt.seed: must be a safe integer`. Before, `'e-means'` silently fell back to a random start, and `'k-means'` handed the value to the underlying library as it was (a numeric string such as `'7'` or `NaN` made it fail with the library's own message).
+  - The messages never contain the given value.
+- **`WCluster.cluster` rejects an `opt` that is not a plain object** (an array, a function, a class instance, a `Date`, an object that only inherits its keys, a revoked `Proxy`, a `Proxy` whose `getPrototypeOf` trap throws, a string or a number, ...) with `invalid opt: must be a readable object`. Before, the keys of such an object were read as they were (and a revoked `Proxy` made the call fail with the native `TypeError`). `undefined` and `null` are still accepted as "not given".
+- **`WCluster.PCA` treats an `opt` that is not a plain object as not given** (every key takes its default, no error), because it has no key that must be checked strictly.
+- The other keys (`mode`, `usePCA`, `funDist`, `useMethod`, `scale` and the e-means options; `nCompNIPALS` too, see the section above for its own check) keep their defaults (an unexpected value is treated as not given). New: a key whose getter throws is treated as not given instead of making the call reject, and a key that is only inherited (for example added to `Object.prototype`) is no longer read.
+- **`opt.debug` / `opt.funLog` (new):** when `opt.debug` is exactly `true`, every key that was given an unexpected value is reported once per process through `opt.funLog(message, { fn, reason, key })` (or `console.warn` when no `funLog` is given); the message only names the function, the key, the expected kind and the default used, never the value. `WCluster.cluster` forwards `debug` and `funLog` to the e-means option parser.
+- Unchanged: the result for every valid input.
+
+## Documentation
+To view documentation or get support, visit [docs](https://yuda-lyu.github.io/w-cluster/global.html).

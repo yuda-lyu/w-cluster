@@ -1,6 +1,7 @@
 {
   "name": "w-cluster",
-  "version": "1.0.99",
+  "version": "1.0.100",
+  "description": "資料主成分分析(PCA)與K-Means/K-Medoids分群之工具套件",
   "main": "dist/w-cluster.umd.js",
   "dependencies": {
     "k-medoids": "^1.0.8",
@@ -28,7 +29,14 @@
     "k-means",
     "WebWorkers",
     "nodejs",
-    "browser"
+    "browser",
+    "e-means",
+    "分群",
+    "主成分分析",
+    "clustering",
+    "pam",
+    "clara",
+    "phi"
   ],
   "author": "yuda-lyu(semisphere)",
   "license": "MIT"

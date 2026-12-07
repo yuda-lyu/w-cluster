@@ -17,6 +17,8 @@
 | R-OPT-01 | 全部入口之opt(本身之狀態與各鍵)一律經wsemi `getOptReader` 讀取(規格V4丙、V11),不自寫判型; `kNumber`、`seed` 為K3例外(`rd.strictInt`,第951項起; 原 `rd.strict` 加 `Number`); 有嚴格鍵之入口對非一般物件之opt拒收,無嚴格鍵者視為未給 | 已套(2026-12-02 第795項最末輪; 評測對照組 `lloyd` 刻意不套) |
 | R-OBJ-01 | 物件陣列(ltdt)之有效欄位與取值: 有效欄位須每列皆有且每格為有效數字(`isenum`),檢測後以 `Number` 轉值使用且每格只讀一次(K4); 不以lodash `each`/`values` 對資料列走訪(`length` 欄名); 各列欄集合不一致只取各列皆有之數值欄; 無有效欄位拒收 | 已套(2026-12-06 第951項④) |
 | R-JB-01 | `jaccardBitset`/`packBits` 之位元以 `isenum`+`Number` 判定為0或1(K4),布林與其他值拋錯(K5、N2),訊息只帶位置 | 已套(2026-12-06 第951項④) |
+| R-KM-01 | 以距離函數 `funDist(i, j)` 之 k-medoids: `pamMedoids`(PAM 之 BUILD + SWAP〔FastPAM1 之求法〕,恰取 k 個中心、同分取序號小者、降幅 ≤ tol 即停)與 `claraMedoids`(CLARA,種子以 `makeRng` 之 32 位元輸出 ÷ 2^32)為本庫之自寫,不用內附之 `src/k-medoids` 與 npm `k-medoids`(理由逐條見本規則) | 已套(2026-12-07 擴充案) |
+| R-PHI-01 | `phiBitset` 之 phi 距離(1 − phi; 0/1 列之皮爾森相關)與 `jaccardBitset` 同類、共用 `popcount32` 與位元判定之規則(R-JB-01); 分母為 0 者 phi 記 0、結果夾於 [−1, 1] | 已套(2026-12-07 擴充案) |
 
 ## R-EM-01 最近中心距離之單一擁有者
 
@@ -66,7 +68,7 @@
   - **K3例外之鍵(2026-12-02 第795項,主控裁定,規格§11〈決定可重現性之opt比照〉〈決定資料口徑之opt比照〉)**: `seed`(決定可重現性,給了無效值而改為隨機初始化會使使用端誤以為可重現)與 `kNumber`(決定分群數,超範圍改用2會靜默改變結果)給了而無效即拒,訊息固定且不回顯值(V19、V20): `invalid opt.seed: must be a safe integer`、`invalid opt.kNumber: must be an integer from 1 to the number of data rows`; `undefined`、`null` 視為未給(取預設); 讀取拋錯(存取器拋錯)亦拒; 數字字串轉換後使用(K4). 讀取一律以 `rd.strictInt`(第951項④起; 原以 `rd.strict` 加 `Number` 轉值, 檢測與訊息逐字相同, 唯一差異: `seed` 為 `-0`、`'-0'` 時轉值為 `0` 而非 `-0`, 結果相同). 檢測於 `WClusterCore`(公開入口)與 `parseOpt`(`seed`)之入口,先於任何分群計算.
   - 範圍: `nEpochs` 於 (0,1000]; `batchSize` 正整數; `alpha0` 於 (0,1]; `unusedThreshold` >= 0; `seed` 安全整數; `kNumber` 為1至n(數據列數)之整數,未給取預設2(資料僅1列時為1,以n為上限).
   - 不屬e-means範疇之既有前處理(純矩陣輸入之 `usePCA` 預設為true之PCA; `nCompNIPALS` 之讀取自2026-12-06第951項④續起依R-EM-03之再修訂)沿用既有行為,其輸入檢測不在本規則內(純矩陣輸入之e-means路徑之完整檢測須 `usePCA: false`); 物件列之欄位篩選與取值(原 `getEffKeys`/`getEffData`)自2026-12-06(第951項④)起依R-OBJ-01(`isenum` 判定、`Number` 轉值,與mode、`usePCA` 無關).
-- **盤點指令**: `git grep --no-index -nE "isenum|iseint" -- src` 應只出現在 `WClusterCore.mjs`(`isenum`: 物件列之取值,R-OBJ-01; `kNumber`、`seed` 之整數檢測已由 `rd.strictInt` 內建,Core不再匯入 `iseint`)、`WEmeans.mjs`(opt)、`WClusterUtil.mjs`(`flattenMat`)、`jaccardBitset.mjs`(R-JB-01); 不得自寫等價之數字檢測. `git grep --no-index -nE "isPlainObj|plainKind|Object\.getPrototypeOf" -- src` 應為空(opt之判型一律經 `getOptReader`,不得有自寫之原型判定,亦不再有 `isPlainObj`).
+- **盤點指令**: `git grep --no-index -nE "isenum|iseint" -- src` 應只出現在 `WClusterCore.mjs`(`isenum`: 物件列之取值,R-OBJ-01; `kNumber`、`seed` 之整數檢測已由 `rd.strictInt` 內建,Core不再匯入 `iseint`)、`WEmeans.mjs`(opt)、`WClusterUtil.mjs`(`flattenMat`)、`jaccardBitset.mjs`(R-JB-01)、`phiBitset.mjs`(`isenum`: 位元判定; `iseint`: `funDistIndex` 之數字字串索引; R-PHI-01)、`pamMedoids.mjs`(`iseint`: `n`、`k`, R-KM-01)與上列各檔之註解; 不得自寫等價之數字檢測. `git grep --no-index -nE "isPlainObj|plainKind|Object\.getPrototypeOf" -- src` 應為空(opt之判型一律經 `getOptReader`,不得有自寫之原型判定,亦不再有 `isPlainObj`).
 - **測試**: `K3: opt鍵給了非預期之輸入`、`K4`、`V19/V20` 各案; `V4: opt為他realm之一般物件、包裝一般物件之Proxy時照常讀取其鍵`、`V4丙/K3例外: 有嚴格鍵(seed)之入口(parseOpt、resolveRecipe、emeans)對非一般物件之opt…拒收`、`K3例外: opt.seed給了而無效即拒…`、`V4/V11: parseOpt只讀opt之自有屬性…`、`K3 opt.debug: parseOpt之鍵給了非預期之輸入…`; API: `K3例外: kNumber給了而非1至n之整數…即拒…`、`V4丙: cluster有嚴格鍵…拒收`、`V4: opt為他realm之一般物件時e-means專屬選項照常生效`、`V4/V11: mode為e-means時e-means專屬選項只讀opt之自有屬性…`; 公開入口全部見 `test/unit-optRead.test.mjs`(R-OPT-01); 變異見R-OPT-01.
 
 ## R-EM-05 只用CPU、單執行緒、純JavaScript
@@ -115,11 +117,13 @@
 | `WEmeans.mjs` `emeans` 之內部選項 | `stats`、`initRows`、`initCentroids`(經 `opt && opt.x`,於 `parseOpt` 通過後才讀) | 不適用(內部選項) | 同 `parseOpt`(先於內部選項被拒) | 刻意不套(內部選項,讀取拋錯屬內部呼叫者之責) |
 | `WClusterMat.mjs`(`kMedoids`/`kMeans`/`kEmeans`) | `WClusterCore` 自建之物件 | 不適用 | 不適用 | 不適用(只收Core自建之一般物件;`kEmeans` 不再自行檢測 `kNumber`、`seed`,已由Core檢測並轉為數值) |
 | `WClusterLloyd.mjs` `lloyd` | `nIter`、`seed`、`init` 等 | 不適用 | 不適用 | 刻意不套(評測與測試用之對照組,不由 `WCluster` 匯出,輸出須逐位不變(R-EM-01、R-EM-06)) |
+| `pamMedoids.mjs` `pamMedoids`(2026-12-07, R-KM-01) | `maxIter`(`rd.int`)、`tol`(`rd.num`) | 無 | 視為未給 | 已套 |
+| `claraMedoids.mjs` `claraMedoids`(2026-12-07, R-KM-01) | `seed`(`rd.strictInt`)、`nSamples`、`sampleSize`(`rd.int`)、`maxIter`、`tol` | `seed` | 拒收 | 已套 |
 
-- **盤點指令**: `git grep --no-index -nE "isPlainObj|plainKind|Object\.getPrototypeOf" -- src` 應為空(不自寫判型,亦無 `isPlainObj`); `git grep --no-index -nE "lodash-es/get" -- src/WClusterCore.mjs src/WEmeans.mjs` 應為空(Core、parseOpt不再以lodash `get` 讀opt; `WPCAMat.mjs` 之 `get` 只用於讀資料 `get(data, 0, [])`,`WClusterMat.mjs` 之 `get` 讀Core自建之物件); `git grep --no-index -n "getOptReader(" -- src` 應只見 `WClusterCore.mjs`(`'w-cluster cluster'`)、`WPCAMat.mjs`(`'w-cluster PCA'`)、`WEmeans.mjs`(`parseOpt` 一處)與註解; `git grep --no-index -n "rd.strictInt(" -- src` 應只見Core之 `kNumber`、`seed` 與 `parseOpt` 之 `seed`(3處); `git grep --no-index -n "rd.strict(" -- src` 應為空(嚴格整數鍵一律 `rd.strictInt`,不自寫 `Number(rd.strict(…))`); `git grep --no-index -n "kNumberRaw" -- src test` 應為空; `git grep --no-index -n "rd.int(" -- src` 應只見 `WClusterCore.mjs`、`WPCAMat.mjs` 之 `nCompNIPALS` 各1處(第951項④續); `git grep --no-index -nE "cint\(|wsemi/src/isnum|wsemi/src/cint" -- src/WClusterCore.mjs src/WPCAMat.mjs` 應為空(不再以 `cint(rd(…, isnum))` 讀正整數參數).
+- **盤點指令**: `git grep --no-index -nE "isPlainObj|plainKind|Object\.getPrototypeOf" -- src` 應為空(不自寫判型,亦無 `isPlainObj`); `git grep --no-index -nE "lodash-es/get" -- src/WClusterCore.mjs src/WEmeans.mjs` 應為空(Core、parseOpt不再以lodash `get` 讀opt; `WPCAMat.mjs` 之 `get` 只用於讀資料 `get(data, 0, [])`,`WClusterMat.mjs` 之 `get` 讀Core自建之物件); `git grep --no-index -n "getOptReader(" -- src` 應只見 `WClusterCore.mjs`(`'w-cluster cluster'`)、`WPCAMat.mjs`(`'w-cluster PCA'`)、`WEmeans.mjs`(`parseOpt` 一處)、`pamMedoids.mjs`(`'w-cluster pamMedoids'`)、`claraMedoids.mjs`(`'w-cluster claraMedoids'`)與註解; `git grep --no-index -n "rd.strictInt(" -- src` 應只見Core之 `kNumber`、`seed`、`parseOpt` 之 `seed` 與 `claraMedoids` 之 `seed`(4處); `git grep --no-index -n "rd.strict(" -- src` 應為空(嚴格整數鍵一律 `rd.strictInt`,不自寫 `Number(rd.strict(…))`); `git grep --no-index -n "kNumberRaw" -- src test` 應為空; `git grep --no-index -n "rd.int(" -- src` 應只見 `WClusterCore.mjs`、`WPCAMat.mjs` 之 `nCompNIPALS` 各1處(第951項④續)與 `pamMedoids.mjs` 之 `maxIter`、`claraMedoids.mjs` 之 `nSamples`、`sampleSize`(R-KM-01); `git grep --no-index -n "rd.num(" -- src` 應只見 `pamMedoids.mjs` 之 `tol`; `git grep --no-index -nE "cint\(|wsemi/src/isnum|wsemi/src/cint" -- src/WClusterCore.mjs src/WPCAMat.mjs` 應為空(不再以 `cint(rd(…, isnum))` 讀正整數參數).
 - **測試**: `test/unit-optRead.test.mjs`(公開入口15案: 非一般物件拒收/視為未給、`kNumber`/`seed` 嚴格、存取器拋錯、只讀自有屬性、每鍵一次、`opt.debug`/`opt.funLog` 與其轉傳)、`test/unit-eMeans.test.mjs` 之「V4丙/K3例外: 有嚴格鍵(seed)之入口…」「K3例外: opt.seed給了而無效即拒…」「V4/V11: parseOpt只讀…」「K3 opt.debug: parseOpt…」「K4: parseOpt之數值鍵…」「K3例外: kNumber給了而非1至n之整數…」「V4丙: cluster有嚴格鍵…」「V4/V11: mode為e-means時…」「既有mode不讀取e-means專屬之opt鍵(…讀取次數為0)」; 變異(`node test/tools/mutate-eMeans.mjs`,100項全被殺;其中 M20、M30、M62、M70~M72 於第951項改指 `rd.strictInt` 之寫法): M20、M28、M30、M31、M38、M39、M43、M50、M51、M60~M81.
 - **有效輸入不變之證據**: 新舊對拍(L3)279案(4組資料 × 各mode之有效opt與K3非預期鍵值、`PCA` 之opt、`parseOpt`/`resolveRecipe`; 工具自證「多一案/少一案/改一個數字」皆判為不同、舊版對舊版0差異): 對本輪起點(第795項前輪成果)與對HEAD(第795項前)兩個基準,非改變處置之180案皆逐位相同(0差異); 改變處置者(名稱 `CHG-`: 非一般物件之opt、無效之 `kNumber`/`seed`、存取器拋錯等)對HEAD 99/99案不同、對本輪起點89/99案不同(其餘10案為前輪已改變者).
-- **判準**: 已套(站點全集6列: 已套3、刻意不套2、不適用1).
+- **判準**: 已套(站點全集8列: 已套5、刻意不套2、不適用1; 2026-12-07 增 `pamMedoids`、`claraMedoids` 2列, 測試在 `test/pamMedoids.test.mjs`、`test/claraMedoids.test.mjs` 之〈輸入檢測〉).
 
 ## R-OBJ-01 物件陣列(ltdt)之有效欄位與取值(規格 K4、K5、N1、N2、K9)
 
@@ -147,6 +151,51 @@
 - **判準**: 已套.
 - **測試**: `test/jaccardBitset.test.mjs` 之 describe「jaccardBitset: 位元之判定(K4、K5、N2)」5案(CL6 之 `'0'`/`'1'` 距離、數字字串多寫法與數值版逐位相同(D=5、32、33、70)、經 `WCluster.cluster` 結果相同、28種無效值拋固定訊息且不回顯、有效 `0`/`1`/`-0` 與第32位元之打包不變); 變異 M91~M97(不拋錯、布林當數字、不經 `isenum`、範圍放寬、不帶列索引、以真假判位元、不轉值)皆被殺.
 - **已知限制**: 破壞性: 原接受之布林列(`true`/`false`)與其他真假值今改為拋錯(依K5,規格未定「1/0 布林」種類); `rows` 為非陣列、各列長度不等、列非陣列等未在本規則範圍(沿用原行為,不檢).
+
+## R-KM-01 以距離函數之 k-medoids(`pamMedoids`、`claraMedoids`)
+
+- **依據**: 跨套件規格〈函數歸屬與數值計算來源〉(分群歸本庫; 優先用已依賴之成熟外部套件, 自寫須逐項列理由並經三層表、獨立參考解與退化案例); 〈輸入參數之檢測機制〉K2、K3與其例外(可重現性)、K4、V4丙、V19、V20; 需求: 使用端(Gitea #316)須以 0/1 列之 phi 距離對大量點做可重現之 CLARA, 並與其原實作之分群逐位相同.
+- **外部套件之查核**(逐一, 2026-12-07):
+
+| 套件 / 函數 | 版本 | 查核 | 合否 | 不合之處 |
+|---|---|---|---|---|
+| 內附 `src/k-medoids` `pam_build` | rust-kmedoids 之移植 | 讀碼 + 重複點之實跑 | 否 | 增益 ≤ 0 即提前停, 重複點多時中心少於 k 個(測試「重複點多於群數」對照之) |
+| 內附 `src/k-medoids` `fastpam1`(與 `pam_build` 合用) | 同上 | 讀碼 + 合成之 0/1 列 phi 距離實跑 | 否 | 交換之條件為「變化 < 0」、無容許值: 3,000 組合成資料中 633 組出現總距離不變(或僅捨入)之交換、中心因此不同; 使用端另回報其資料上有兩組因此中心與群號不同(本庫無該資料, 未複驗) |
+| 內附 `src/k-medoids` `pam`、`fasterpam`、`alternating` | 同上 | 讀碼 | 否 | `pam` 之 BUILD 同上; `fasterpam` 為首個改善即換(結果依次序而非最佳交換); 皆無 CLARA、無種子之抽樣 |
+| npm `k-medoids`(`package.json` 之依賴) | 1.0.8 | 讀碼 + 實跑 | 否 | 初始中心取前 k 個相異元素(無 BUILD, 不含亂數)、每找到改善即換(非最佳交換)、每輪 O(k²·n²) 次距離計算、`k ≥ n` 拋錯、無 CLARA |
+| 社群之 JavaScript CLARA 套件 | — | 網路查詢(2026-12-07) | 未見 | 查得者只有 PAM(上列 npm `k-medoids`), 無 CLARA |
+| `ml-kmeans`、`ml-pca` | 7.0.1、4.1.1 | 讀碼 | 不適用 | 非 k-medoids |
+
+- **三層表**:
+
+| 層 | 內容 |
+|---|---|
+| 定義 | 於 n 點中選 k 個中心使各點至最近之中心之距離和最小(k-medoids 之目標); CLARA 為其抽樣近似: 取 nSamples 組樣本之 PAM 解中全體之距離和最小者 |
+| 演算法 | PAM(Kaufman & Rousseeuw 1990): BUILD 貪婪加入使距離和降最多者至恰 k 個; SWAP 每輪取全部〔中心, 非中心〕中降最多之交換, 降幅 ≤ tol 停. 交換之變化以 FastPAM1(Schubert & Rousseeuw 2019)之最近 / 次近距離一次算出(與原始 PAM 逐候選重算同結果, 僅速度不同). CLARA(Kaufman & Rousseeuw): 第 2 組起之樣本含當下最佳之中心 |
+| 實作 | `src/pamMedoids.mjs`(`pamBuild`、`nearestTwo`、`pamSwap`、`pamCore`、`distMatrixOf`; 距離方陣為列優先之 `Float64Array`, 每對只呼叫 `funDist` 一次)、`src/claraMedoids.mjs`(`sampleWithout`: 部分 Fisher–Yates; `assignAll`; `uniformOf`: 亂數 `makeRng(seed).u32() / 2^32`, 與 `WClusterUtil.mjs` 之 e-means 同一產生器) |
+
+- **規則**:
+  1. BUILD 恰取 k 個中心(增益為 0 亦照加); 同分(浮點值恰相等)一律取序號小者(BUILD 之第 1 個中心: 距離和嚴格較小者; 其後: 增益嚴格較大者; SWAP: 降幅嚴格較大者, 依非中心之序號、再依中心之位置); 各點歸於最近之中心, 同距取中心於 `medoids` 之位置小者.
+  2. SWAP 之停止: 最佳交換之降幅 ≤ tol(預設 `1e-12`, 絕對量; 降幅恰等於 tol 亦停)即停; `maxIter`(預設 100000)為交換輪數之上限, 0 為只做 BUILD.
+  3. `funDist(i, j)` 只以 i ≠ j 呼叫; `pamMedoids` 每對一次(i < j; 結果同時作為 (j, i)), `claraMedoids` 於各組樣本與指派時可能重複呼叫同一對; 各點至自身之距離恆為 0. 回傳須為非負之有限數(`number`), 否則拋 `invalid funDist(i, j): must return a non-negative finite number`(只帶索引). 各點之距離和皆超過浮點可表示範圍, 或 CLARA 之全體總距離溢位, 拋 `invalid funDist: must return distances whose sum is finite`(不得輸出無效之中心).
+  4. 輸入: `n` 為正整數、`k` 為 1 至 n 之整數(數字或數字字串, `iseint` 判定後轉值, K4), `funDist` 為函數, 皆為一般參數(K2), 無效即拋固定訊息(V19、V20); 空輸入(`n` 為 0)與 n < k 拒收.
+  5. opt 經 `getOptReader`(R-OPT-01): `seed`(`claraMedoids`)為嚴格鍵(決定可重現性; `rd.strictInt`, 安全整數; 未給則用 `Math.random`); `nSamples`、`sampleSize`(不小於 k, 大於 n 者取 n; 預設 40 + 2k)、`maxIter`、`tol` 為一般執行參數(K3: 無效即取預設, `opt.debug` 時固定詞彙警告). `claraMedoids` 有嚴格鍵 ⇒ 非一般物件之 opt 拒收; `pamMedoids` 無嚴格鍵 ⇒ 視為未給.
+  6. 回傳之 `medoids`、`assign` 為一般陣列; `assign[i]` 為所屬之中心於 `medoids` 之位置. 重複點使相異位置少於 k 時, 位置靠後之中心可能沒有任何點歸屬.
+- **獨立參考解與對抗案例**(`test/pamMedoids.test.mjs`、`test/claraMedoids.test.mjs`): 窮舉之最佳解(n ≤ 9; k = 1 時相等、其餘不低於, 並以只做 BUILD 驗對照之鑑別力)、區域最佳(任一單一交換不降超過容許)、原始 PAM 之逐候選重算之對照實作(中心含次序、交換次數逐一相同; 另以整數距離使同分大量出現而逐一核對同分取法)、`tol` 恰等於降幅之邊界、距離和溢位、內附 `pam`/`pam_build` + `fastpam1` 於一般位置之資料之中心集合與總距離相同、依定義另寫之 CLARA(中心、群號、各組總距離逐位相同)、sampleSize ≥ n 時 = 以排列重排之 PAM(逐位)且總距離同全體之 PAM(並驗同分之例確實出現); 退化: 全部點相同(k = 1、3、n)、重複點多於群數(與內附 `pam_build` 之少取對照)、k = 1、k = n、n = 1、距離全同分、尺度 1e-13 之距離與 tol、n < k、空輸入、`funDist` 回傳 NaN / 負 / Infinity / 字串 / 包裝物件、由任意起始中心之 SWAP 與逐候選重算之對照逐一相同(含「換出之中心其後換回」)、極小之距離(1e-20)、`seed` 之均勻數逐位等於 mulberry32、給與未給 `seed` 對 `Math.random` 之取用、`tol` 與 `nSamples` 之傳至各組.
+- **站點全集與盤點指令**: `funDist` 之呼叫唯一經 `distOf`(`git grep --no-index -n "let v = funDist(" -- src/pamMedoids.mjs src/claraMedoids.mjs` 恰 1 行); 距離和溢位之拒收 2 站(`git grep --no-index -n "throw new Error(MSG_SUM)" -- src/pamMedoids.mjs src/claraMedoids.mjs` 恰 2 行: `pamBuild`、`assignAll`); SWAP 之停止條件 1 站(`git grep --no-index -n "bestD >= -tol" -- src/pamMedoids.mjs` 恰 1 行); 亂數之來源 1 站(`git grep --no-index -n "uniformOf" -- src/claraMedoids.mjs` 見定義、呼叫與匯出). 變異: 新三檔之存活者皆為等價(2026-12-07 之 mutcheck, 摘要見 `sgud/state/state.md`).
+- **使用端回報之驗證**(Gitea #316, 2026-12-07; 本庫無該資料, 未複驗): `phiBitset` + `claraMedoids`(nSamples 5、sampleSize 3000)之 6 組分群, 中心(含次序)、全體總距離、各組總距離與群號皆與其原實作逐位相同. 本庫收件時改停止條件為「降幅 ≤ tol」, 只在降幅恰等於 tol 時與原稿有別; 本庫另以整數距離之暴力參考解核對(PAM 6,750 組、CLARA 2,125 組全同).
+- **已知限制**: `tol` 為絕對量(距離之尺度遠大於 1 時須依尺度給); `pamMedoids` 建 n² 之方陣(大資料用 `claraMedoids`); 不由 `WCluster` 預設物件匯出、無 Web Worker 版(以檔案路徑匯入, 同 `jaccardBitset`).
+- **判準**: 已套.
+
+## R-PHI-01 `phiBitset` 之 phi 距離
+
+- **依據**: 跨套件規格〈函數歸屬與數值計算來源〉(0/1 向量之相似度為分群之距離, 與 `jaccardBitset` 同類, 歸本庫); 〈輸入參數之檢測機制〉K4、K5、N2、V19、V20(同 R-JB-01).
+- **外部套件之查核**: `jaccardBitset`(本庫)為 Jaccard 而非相關(兩列皆常為 1 者 Jaccard 近、phi 不近), 不合; w-statistic 之相關函數為逐元素之浮點累加(不打包位元、非 0/1 專用之整數次數式; 其速度於本用途未實測), 使用端之分群須與其原實作之次數式逐位相同(浮點累加之次序不同即可能差末位, 而 CLARA 之中心取決於距離之大小次序); 故以次數式自寫, 並以兩段式之皮爾森相關為獨立參考解(誤差 ≤ 1e-12), 另以 BigInt 之精確值核對次數式(4 萬組、位數至 6 千萬, 最大差 2.2e-16).
+- **三層表**: 定義 = 兩 0/1 列之皮爾森相關(phi 係數), 距離 1 − phi; 演算法 = 次數式 (N·n11 − n1·n2) ÷ sqrt(n1·(N − n1)·n2·(N − n2))(各項為整數, N ≤ 2^26 時分子精確); 實作 = 位元打包(每 32 位一個 word, 一般陣列)+ `popcount32`(與 `jaccardBitset` 共用), `funDistIndex` 預先算好各列之 1 之位數.
+- **規則**: 元素之判定同 R-JB-01(`isenum` + `Number`, 只收 0、1; 訊息 `invalid rows[i][j]: must be 0 or 1`); 列須為陣列或型別陣列(非 `DataView`)、等長; 某列全 0 或全 1(分母為 0)者 phi 記 0(距離 1, 與自身亦然 —— 自身之距離由分群函數以索引判為 0); 結果夾於 [−1, 1](分母大於 2^53 時捨入可使未夾之值為 ±1.0000000000000002 等, 測試有實例); 同因, 位數約 2 萬以上時內容相同之兩列之距離可能為 1.1e-16 而非恰 0(已知限制, 不改算式次序); `funDistIndex` 之索引收數字或數字字串(轉值後使用), 超出範圍或其他種類拋固定訊息; `funDist` 之引數須為同長之打包列(逐元素不檢, 同 `jaccardBits`).
+- **測試**: `test/phiBitset.test.mjs`(已知小案例、兩段式之皮爾森相關之對照〔位數 1 ~ 257、含全 0 / 全 1 之列〕、次數式之次序逐位、活躍度 0、列長 0、空陣列、2 位之列(分母恰為 1)、無 1 之列之打包、夾值〔先驗未夾者超出〕、型別陣列 / 數字字串逐位相同、經 `WCluster.cluster` 之純度、輸入檢測). 夾值於公開函數層未另設案(超出 [−1, 1] 之例需位數數千萬; 兩距離函數皆只經 `phiOfCounts`).
+- **站點全集與盤點指令**: 距離之算式唯一經 `phiOfCounts`(`git grep --no-index -n "phiOfCounts(N, " -- src/phiBitset.mjs` 見定義與 `funDist`、`funDistIndex` 兩呼叫); 元素之判定 1 站(`git grep --no-index -n "isenum(x)" -- src/phiBitset.mjs` 恰 1 行).
+- **判準**: 已套.
 
 ## 已知限制(未做之項目,非死碼)
 
