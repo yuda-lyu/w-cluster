@@ -21,7 +21,15 @@ A tool for data PCA(Principle Component Analysis) and cluster(K-Means, K-Medoids
 
 ## API 一覽
 <!-- wpt:api:start files=WCluster.mjs,pamMedoids.mjs,claraMedoids.mjs,phiBitset.mjs -->
-(發布時由 modifyReadme 依 JSDoc 產生)
+
+| 名稱 | 參數 | 說明 |
+| --- | --- | --- |
+| WCluster.PCA | data, [opt], [opt.scale], [opt.nCompNIPALS] | 數據主成分分析(Principal Component Analysis, PCA) |
+| WCluster.cluster | data, [opt], [opt.kNumber], [opt.nCompNIPALS], [opt.mode], [opt.usePCA], [opt.funDist], [opt.useMethod], [opt.seed], [opt.nEpochs], [opt.batchSize], [opt.alpha0], [opt.batchLaw], [opt.unusedThreshold], [opt.init] | 針對數據陣列做分群 |
+| pamMedoids | n, funDist, k, [opt], [opt.maxIter], [opt.tol], [opt.debug], [opt.funLog] | PAM(BUILD + SWAP)之 k-medoids:於 n 個點中選 k 個中心使各點至最近之中心之距離和最小(區域最佳解) |
+| claraMedoids | n, funDist, k, [opt], [opt.seed], [opt.nSamples], [opt.sampleSize], [opt.maxIter], [opt.tol], [opt.debug], [opt.funLog] | CLARA(抽樣版之 k-medoids):抽 nSamples 組各 sampleSize 個點之樣本(第 2 組起含當下最佳之中心)，各組以 PAM(BUILD + SWAP)求中心，再把全體指派到最近之中心，取全體之總距離最小之一組 |
+| phiBitset | rows | 0/1 列之 phi 相關之距離(1 − phi)之位元打包版 |
+
 <!-- wpt:api:end -->
 
 ## Example
