@@ -21,13 +21,8 @@
 
 import isenum from 'wsemi/src/isenum.mjs'
 import iseint from 'wsemi/src/iseint.mjs'
+import isArrOrTypedArr from 'wsemi/src/isArrOrTypedArr.mjs'
 import { popcount32 } from './jaccardBitset.mjs'
-
-
-//isArrLike, 陣列或型別陣列(不含 DataView)
-function isArrLike(v) {
-    return Array.isArray(v) || (ArrayBuffer.isView(v) && !(v instanceof DataView))
-}
 
 
 //phiOfCounts, 由次數求 phi(分母為 0 者 0; 夾於 [−1, 1]); 算式之次序固定(改次序即改末位, 使用端既有之分群結果依此次序)
@@ -70,7 +65,7 @@ function phiBitset(rows) {
     let pop = new Int32Array(n)
     for (let r = 0; r < n; r++) {
         let v = rows[r]
-        if (!isArrLike(v)) {
+        if (!isArrOrTypedArr(v)) {
             throw new Error(`invalid rows[${r}]: must be an array`)
         }
         if (r === 0) {

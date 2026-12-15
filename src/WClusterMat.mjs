@@ -208,11 +208,8 @@ async function WClusterMat(data, opt = {}) {
         kNumber = cint(kNumber)
     }
 
-    //mode
+    //mode, 已由WClusterCore以rd.strictEnum檢測為三種之一(給了而無效即拒), 此處只分派, 不再重複白名單(未知之mode於下方拒收, 不靜默改用k-medoids)
     let mode = get(opt, 'mode')
-    if (mode !== 'k-medoids' && mode !== 'k-means' && mode !== 'e-means') {
-        mode = 'k-medoids'
-    }
 
     //seed
     let seed = get(opt, 'seed', null)
@@ -234,7 +231,7 @@ async function WClusterMat(data, opt = {}) {
         rs = await kEmeans(data, kNumber, opt)
     }
     else {
-        throw new Error(`invalid mode[${mode}]`)
+        throw new Error('invalid mode')
     }
 
     return rs

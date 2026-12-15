@@ -7,11 +7,12 @@ import isfun from 'wsemi/src/isfun.mjs'
 import isearr from 'wsemi/src/isearr.mjs'
 import iseobj from 'wsemi/src/iseobj.mjs'
 import getOptReader from 'wsemi/src/getOptReader.mjs'
+import checkMat from './WClusterCheckMat.mjs'
 import WPCAMat from './WPCAMat.mjs'
 import WClusterMat from './WClusterMat.mjs'
 
 
-//可用之分群方法(WClusterMat亦依此白名單, 其他值視為'k-medoids')
+//可用之分群方法(mode為嚴格鍵, 給了而不在此白名單即拒; WClusterMat只收已檢測之值, 不再重複白名單)
 const MODES = ['k-medoids', 'k-means', 'e-means']
 
 
@@ -75,12 +76,12 @@ async function WClusterCore(data, opt = {}) {
 
     //rd, opt之讀取器(wsemi getOptReader, 規格V4、V11、K3): 只讀一般物件之自有屬性, 每鍵只讀一次, 讀取拋錯(存取器拋錯)之鍵與非預期之輸入視為未給而取預設;
     //opt.debug為true時非預期之輸入另經opt.funLog(否則console.warn)輸出警告(固定詞彙, 不含輸入值).
-    //本入口有K3例外之嚴格鍵(kNumber、seed, 以rd.strictInt讀: 給了而無效即拒), 故opt為非一般物件(陣列、函數、Date、類別實例、已撤銷之Proxy等, 判型為'invalid'、'unreadable')時,
-    //rd.strictInt拋'invalid opt: must be a readable object'(拒收, 規格V4丙), 不視為未給; opt為undefined、null視為未給
+    //本入口有K3例外之嚴格鍵(mode、usePCA、funDist、kNumber、seed: 皆決定分群所依之資料與算法或可重現性, 給了而無效即拒), 故opt為非一般物件(陣列、函數、Date、類別實例、已撤銷之Proxy等, 判型為'invalid'、'unreadable')時,
+    //嚴格讀取拋'invalid opt: must be a readable object'(拒收, 規格V4丙), 不視為未給; opt為undefined、null視為未給
     let rd = getOptReader('w-cluster cluster', opt)
 
-    //mode, 非預期之值視為'k-medoids'(WClusterMat亦依同一白名單)
-    let mode = rd('mode', 'k-medoids', (v) => MODES.includes(v), `one of 'k-medoids', 'k-means', 'e-means'`, `'k-medoids'`)
+    //mode, K3例外(決定分群所依之算法, 規格§11〈決定資料口徑之opt比照〉): 須為'k-medoids'、'k-means'、'e-means'之一, undefined、null取預設'k-medoids', 給了而無效即拒(原靜默改用k-medoids, 如'kmeans'拼錯即跑k-medoids)
+    let mode = rd.strictEnum('mode', 'k-medoids', MODES)
 
     //kNumber, K3例外(決定分群數, 規格§11〈決定資料口徑之opt比照〉): 須為1至n(數據列數)之整數(數字或數字字串), 給了而無效即拒, undefined、null取預設2; 檢測後以轉換後之數值使用(K4)
     let kNumber = rd.strictInt('kNumber', 2, { min: 1, max: n }, 'an integer from 1 to the number of data rows')
@@ -91,8 +92,8 @@ async function WClusterCore(data, opt = {}) {
         seed = rd.strictInt('seed', null, {}, 'a safe integer')
     }
 
-    //usePCA
-    let usePCA = rd('usePCA', true, isbol, 'a boolean', 'true')
+    //usePCA, K3例外(決定分群所依之資料: 是否先降維): 須為布林, undefined、null取預設true, 給了而無效即拒(原靜默取true, 如'n'、0仍執行PCA, 意圖與結果相反)
+    let usePCA = rd.strict('usePCA', true, isbol, 'a boolean')
 
     //nCompNIPALS
     //  一般執行參數(K3): 須為正整數(數字或數字字串, 以rd.int讀取並轉值, K4), 給了而無效(0、負數、非整數、非數字字串、Infinity、NaN、布林等)視為未給而取預設2, 不報錯(opt.debug為true時警告);
@@ -100,8 +101,8 @@ async function WClusterCore(data, opt = {}) {
     let nCompNIPALS = rd.int('nCompNIPALS', 2, { min: 1 }, 'a positive integer')
     // console.log('nCompNIPALS', nCompNIPALS)
 
-    //funDist
-    let funDist = rd('funDist', null, isfun, 'a function', 'the Euclidean distance')
+    //funDist, K3例外(決定分群所依之距離): 須為函數, undefined、null取預設(null: 歐氏距離), 給了而無效即拒(原靜默改用歐氏距離); 與mode無關一律讀取(僅k-medoids使用)
+    let funDist = rd.strict('funDist', null, isfun, 'a function')
 
     //useMethod, 非'simple'者皆用'fasterPAM'(WClusterMat之既有判定)
     let useMethod = rd('useMethod', 'fasterPAM', (v) => v === 'fasterPAM' || v === 'simple', `one of 'fasterPAM', 'simple'`, `'fasterPAM'`)
@@ -154,7 +155,10 @@ async function WClusterCore(data, opt = {}) {
 
     }
     else {
-        mat = data
+
+        //checkMat, 數值矩陣之單一入口(與WCluster.PCA共用): 各列等長, 各格以isenum判定後以Number轉值(每格只讀一次); 無效即拒, 不改寫使用端之資料
+        mat = checkMat(data)
+
     }
 
     //WPCAMat

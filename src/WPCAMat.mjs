@@ -1,18 +1,11 @@
 
-import get from 'lodash-es/get.js'
-import size from 'lodash-es/size.js'
-import isearr from 'wsemi/src/isearr.mjs'
 import isbol from 'wsemi/src/isbol.mjs'
 import getOptReader from 'wsemi/src/getOptReader.mjs'
 import { PCA } from 'ml-pca'
 
 
+//WPCAMat只收已檢測之數值矩陣(WClusterCheckMat checkMat之回傳: 非空陣列, 各列為等長之非空數字陣列, 或物件陣列經getEffMat取得之矩陣), 不再重複檢測data
 function WPCAMat(data, opt = {}) {
-
-    //check
-    if (!isearr(data)) {
-        throw new Error('data is not eff. array')
-    }
 
     //rd, opt之讀取器(wsemi getOptReader, 規格V4、V11、K3): 只讀一般物件之自有屬性, 每鍵只讀一次, 讀取拋錯(存取器拋錯)之鍵與非預期之輸入視為未給而取預設;
     //本入口無K3例外之嚴格鍵, 故opt為非一般物件(陣列、函數、Date、類別實例、已撤銷之Proxy等)時整份視為未給(規格V4丙), 不拒收;
@@ -27,17 +20,12 @@ function WPCAMat(data, opt = {}) {
     //  有效值超過資料之維度時於下方拒收(上限取決於資料, 沿用既有)
     let nCompNIPALS = rd.int('nCompNIPALS', 2, { min: 1 }, 'a positive integer')
 
-    //n
-    let n = size(get(data, 0, []))
+    //n, 資料之維度(各列之元素數)
+    let n = data[0].length
 
-    //check
-    if (n === 0) {
-        throw new Error('invalid dimension of data')
-    }
-
-    //check
+    //check, 超過資料之維度即拒(上限取決於資料而非opt本身, 不取預設); 訊息為固定詞彙, 只帶資料之維度, 不帶使用端給的nCompNIPALS(K9)
     if (nCompNIPALS > n) {
-        throw new Error(`nCompNIPALS[${nCompNIPALS}] is more than the dimension[${n}] of data`)
+        throw new Error(`invalid opt.nCompNIPALS: must be a positive integer not more than the dimension[${n}] of data`)
     }
 
     //pca

@@ -1688,6 +1688,13 @@ describe('WCluster.cluster mode=e-means(API)', function() {
         assert.ok(r.centroids.every((v) => Number.isFinite(v)))
     })
 
+    it('flattenMat 為第二道(公開入口已先經checkMat檢測): 直接呼叫時各格非有效數字(NaN、±Infinity、標記字串、空字串、null、undefined、布林、十六進位字串)拒收, 訊息只帶位置不帶輸入值', function() {
+        for (let v of [NaN, Infinity, -Infinity, '-', 'NP', '', ' ', null, undefined, true, false, '0x10', {}]) {
+            assert.throws(() => flattenMat([[1, 2], [3, v]]), { message: 'invalid data[1][1]: must be a valid number' })
+            assert.throws(() => flattenMat([[v, 2], [3, 4]]), { message: 'invalid data[0][0]: must be a valid number' })
+        }
+    })
+
     it('flattenMat 先驗各列之形狀再配置記憶體: 超大之稀疏列得到固定訊息而非原生配置錯誤', function() {
         let huge = () => new Array(4294967295)
         assert.throws(() => flattenMat([huge(), huge()]), { message: 'invalid data: must be small enough to be processed in memory' })

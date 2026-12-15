@@ -1,0 +1,159 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    
+    <meta charset="utf-8">
+    <title>WClusterCheckMat.mjs - Documentation</title>
+    
+    
+    <script src="scripts/prettify/prettify.js"></script>
+    <script src="scripts/prettify/lang-css.js"></script>
+    <!--[if lt IE 9]>
+      <script src="//html5shiv.googlecode.com/svn/trunk/html5.js"></script>
+    <![endif]-->
+    <link type="text/css" rel="stylesheet" href="styles/prettify.css">
+    <link type="text/css" rel="stylesheet" href="styles/jsdoc.css">
+    <script src="scripts/nav.js" defer></script>
+    
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+</head>
+<body>
+
+<input type="checkbox" id="nav-trigger" class="nav-trigger" />
+<label for="nav-trigger" class="navicon-button x">
+  <div class="navicon"></div>
+</label>
+
+<label for="nav-trigger" class="overlay"></label>
+
+<nav >
+    
+    
+    <h2><a href="index.html">Home</a></h2><h3>Classes</h3><ul><li><a href="DenseMatrix.html">DenseMatrix</a></li><li><a href="DistancePair.html">DistancePair</a></li><li><a href="LowerTriangle.html">LowerTriangle</a></li><li><a href="Rec.html">Rec</a></li><li><a href="Reco.html">Reco</a></li></ul><h3>Global</h3><ul><li><a href="global.html#PCA">PCA</a></li><li><a href="global.html#WCluster">WCluster</a></li><li><a href="global.html#accumulateRows">accumulateRows</a></li><li><a href="global.html#alternating">alternating</a></li><li><a href="global.html#applyEma">applyEma</a></li><li><a href="global.html#arrayAdapter">arrayAdapter</a></li><li><a href="global.html#assignNearest">assignNearest</a></li><li><a href="global.html#assign_nearest">assign_nearest</a></li><li><a href="global.html#centerColumns">centerColumns</a></li><li><a href="global.html#centroidNorms">centroidNorms</a></li><li><a href="global.html#checkMat">checkMat</a></li><li><a href="global.html#choose_medoid_within_partition">choose_medoid_within_partition</a></li><li><a href="global.html#claraMedoids">claraMedoids</a></li><li><a href="global.html#cluster">cluster</a></li><li><a href="global.html#do_swap">do_swap</a></li><li><a href="global.html#do_swap_k2">do_swap_k2</a></li><li><a href="global.html#dynmsc">dynmsc</a></li><li><a href="global.html#emeans">emeans</a></li><li><a href="global.html#epochRows">epochRows</a></li><li><a href="global.html#epochSeed">epochSeed</a></li><li><a href="global.html#fastermsc">fastermsc</a></li><li><a href="global.html#fastermsc_k2">fastermsc_k2</a></li><li><a href="global.html#fasterpam">fasterpam</a></li><li><a href="global.html#fastmsc">fastmsc</a></li><li><a href="global.html#fastmsc_k2">fastmsc_k2</a></li><li><a href="global.html#fastpam1">fastpam1</a></li><li><a href="global.html#find_best_swap">find_best_swap</a></li><li><a href="global.html#find_best_swap_k2">find_best_swap_k2</a></li><li><a href="global.html#find_best_swap_pam">find_best_swap_pam</a></li><li><a href="global.html#find_best_swap_pammedsil">find_best_swap_pammedsil</a></li><li><a href="global.html#find_best_swap_pammedsil_k2">find_best_swap_pammedsil_k2</a></li><li><a href="global.html#find_max">find_max</a></li><li><a href="global.html#find_min">find_min</a></li><li><a href="global.html#first_k">first_k</a></li><li><a href="global.html#flattenMat">flattenMat</a></li><li><a href="global.html#initKMeansPP">initKMeansPP</a></li><li><a href="global.html#initRows">initRows</a></li><li><a href="global.html#initial_assignment">initial_assignment</a></li><li><a href="global.html#initial_assignment_k2">initial_assignment_k2</a></li><li><a href="global.html#lloyd">lloyd</a></li><li><a href="global.html#makeRng">makeRng</a></li><li><a href="global.html#medoid_silhouette">medoid_silhouette</a></li><li><a href="global.html#newStats">newStats</a></li><li><a href="global.html#nextDown">nextDown</a></li><li><a href="global.html#nextUp">nextUp</a></li><li><a href="global.html#pam">pam</a></li><li><a href="global.html#pamMedoids">pamMedoids</a></li><li><a href="global.html#pam_build">pam_build</a></li><li><a href="global.html#pam_build_initialize">pam_build_initialize</a></li><li><a href="global.html#pam_optimize">pam_optimize</a></li><li><a href="global.html#pam_swap">pam_swap</a></li><li><a href="global.html#pammedsil">pammedsil</a></li><li><a href="global.html#pammedsil_build_initialize">pammedsil_build_initialize</a></li><li><a href="global.html#pammedsil_optimize">pammedsil_optimize</a></li><li><a href="global.html#pammedsil_swap">pammedsil_swap</a></li><li><a href="global.html#pamsil">pamsil</a></li><li><a href="global.html#pamsil_build_initialize">pamsil_build_initialize</a></li><li><a href="global.html#pamsil_optimize">pamsil_optimize</a></li><li><a href="global.html#pamsil_swap">pamsil_swap</a></li><li><a href="global.html#par_fasterpam">par_fasterpam</a></li><li><a href="global.html#par_silhouette">par_silhouette</a></li><li><a href="global.html#parseOpt">parseOpt</a></li><li><a href="global.html#permutation">permutation</a></li><li><a href="global.html#phiBitset">phiBitset</a></li><li><a href="global.html#pickRows">pickRows</a></li><li><a href="global.html#rand_fasterpam">rand_fasterpam</a></li><li><a href="global.html#random_initialization">random_initialization</a></li><li><a href="global.html#remove_med">remove_med</a></li><li><a href="global.html#resolveBatchLaw">resolveBatchLaw</a></li><li><a href="global.html#resolveRecipe">resolveRecipe</a></li><li><a href="global.html#roundPowerOfTwo">roundPowerOfTwo</a></li><li><a href="global.html#sample">sample</a></li><li><a href="global.html#scheduledAlpha">scheduledAlpha</a></li><li><a href="global.html#seedU32">seedU32</a></li><li><a href="global.html#shuffle">shuffle</a></li><li><a href="global.html#silhouette">silhouette</a></li><li><a href="global.html#splitClusters">splitClusters</a></li><li><a href="global.html#stepLaw">stepLaw</a></li><li><a href="global.html#update_removal_loss">update_removal_loss</a></li><li><a href="global.html#update_second_nearest">update_second_nearest</a></li><li><a href="global.html#update_third_nearest">update_third_nearest</a></li><li><a href="global.html#update_third_nearest_without_new">update_third_nearest_without_new</a></li></ul>
+    
+</nav>
+
+<div id="main">
+    
+    <h1 class="page-title">WClusterCheckMat.mjs</h1>
+    
+
+    
+
+
+
+    
+    <section>
+        <article>
+            <pre class="prettyprint source linenums"><code>import isenum from 'wsemi/src/isenum.mjs'
+import isearr from 'wsemi/src/isearr.mjs'
+import isArrOrTypedArr from 'wsemi/src/isArrOrTypedArr.mjs'
+
+
+//ARR_LEN_MAX, 陣列長度之上限(2^32 - 1)
+const ARR_LEN_MAX = 4294967295
+
+
+//isArrLen, 是否為合法之陣列長度(非負整數且不大於2^32 - 1; 字串、小數、負數、NaN、Infinity皆否)
+function isArrLen(v) {
+    return Number.isInteger(v) &amp;&amp; v >= 0 &amp;&amp; v &lt;= ARR_LEN_MAX
+}
+
+
+/**
+ * 數值矩陣(各列為數字之陣列)之單一入口: 檢測並轉值(規格 K2、K4、N1、N2、V19、V20)
+ *
+ * WCluster.cluster之mat路徑與WCluster.PCA共用本函數(不各寫一份); 三種mode、usePCA有無、funDist有無一律同一規則。
+ *
+ * 規則:
+ *   1. data為必須參數: 須為非空陣列(同wsemi isearr), 否則拋 data is not eff. array;
+ *   2. 各列須為非空陣列(亦收型別陣列, 如Float64Array; 呼叫端另有之限制不在此)且與首列等長; 先驗全部列之形狀(此時不讀任何一格), 再驗各格;
+ *   3. 各格以wsemi isenum判定(有限數字, 或去頭尾空白後為十進位寫法之數字字串且轉換後為有限數、未下溢; 標記字串、null、undefined、布林、NaN、±Infinity、BigInt、包裝物件等皆無效),
+ *      通過後以Number轉值使用(K4: 檢測之值即使用之值), 每格只讀一次;
+ *   4. 任一不符即拋錯, 訊息只帶位置不帶輸入值: invalid data[i]: must be an array、invalid data[0]: must be a non-empty array、
+ *      invalid data[i]: must have the same length as data[0]、invalid data[i][j]: must be a valid number;
+ *   5. 回傳新陣列(各列為新的一般陣列, 各格為數字), 不改寫使用端之資料(使用端之列與其各格維持原樣)。
+ *
+ * 不含e-means另有之絕對值上限(1e100, 見WClusterUtil flattenMat), 該上限於e-means之後端另行檢測。
+ *
+ * @param {Array} data 輸入數值矩陣，各列為等長之數字陣列(元素為數字或數字字串)
+ * @returns {Array} 回傳轉值後之矩陣(各列為新的一般陣列，各格為數字)
+ */
+function checkMat(data) {
+    if (!isearr(data)) {
+        throw new Error('data is not eff. array')
+    }
+
+    //先驗各列之形狀(各格尚未讀取), 每列只取一次; 外層與各列之length亦只讀一次, 須為合法之陣列長度(Proxy等可回報字串或非整數之length, 使配置與走訪失準而略過格值檢測)
+    let n = data.length
+    if (!isArrLen(n) || n &lt; 1) {
+        throw new Error('data is not eff. array')
+    }
+    let rows = new Array(n)
+    let d = 0
+    for (let i = 0; i &lt; n; i++) {
+        let row = data[i]
+        if (!isArrOrTypedArr(row)) {
+            throw new Error(`invalid data[${i}]: must be an array`)
+        }
+        let len = row.length
+        if (!isArrLen(len)) {
+            throw new Error(`invalid data[${i}]: must be an array`)
+        }
+        if (i === 0) {
+            if (len === 0) {
+                throw new Error('invalid data[0]: must be a non-empty array')
+            }
+            d = len
+        }
+        else if (len !== d) {
+            throw new Error(`invalid data[${i}]: must have the same length as data[0]`)
+        }
+        rows[i] = row
+    }
+
+    //各格: isenum判定後以Number轉值, 每格只讀一次
+    let mat = new Array(n)
+    for (let i = 0; i &lt; n; i++) {
+        let row = rows[i]
+        let r = new Array(d)
+        for (let j = 0; j &lt; d; j++) {
+            let v = row[j]
+            if (!isenum(v)) {
+                throw new Error(`invalid data[${i}][${j}]: must be a valid number`)
+            }
+            r[j] = Number(v)
+        }
+        mat[i] = r
+    }
+
+    return mat
+}
+
+
+export default checkMat
+</code></pre>
+        </article>
+    </section>
+
+
+
+
+    
+    
+</div>
+
+<br class="clear">
+
+<footer>
+    Documentation generated by <a href="https://github.com/jsdoc3/jsdoc">JSDoc 4.0.5</a> on Tue Dec 15 2026 12:18:41 GMT+0800 (台北標準時間) using the <a href="https://github.com/clenemt/docdash">docdash</a> theme.
+</footer>
+
+<script>prettyPrint();</script>
+<script src="scripts/polyfill.js"></script>
+<script src="scripts/linenumber.js"></script>
+
+
+
+</body>
+</html>

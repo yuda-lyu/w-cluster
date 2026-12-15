@@ -1,6 +1,6 @@
 {
   "name": "w-cluster",
-  "version": "1.0.107",
+  "version": "1.0.108",
   "description": "資料主成分分析(PCA)與K-Means/K-Medoids分群之工具套件",
   "main": "dist/w-cluster.umd.js",
   "dependencies": {

@@ -8,7 +8,7 @@ import getOptReader from 'wsemi/src/getOptReader.mjs'
 //規格來源: 跨套件規格〈輸入參數之檢測機制〉§4 V4(丙)、V11、K3與其例外(§11):
 //  - opt本身須為一般物件(原型為Object.prototype或null), 只讀其自有屬性且每鍵只讀一次; undefined、null視為未給;
 //  - 無K3例外之嚴格鍵之入口(WCluster.PCA): opt為非一般物件(陣列、函數、Date、類別實例、已撤銷之Proxy等)時整份視為未給, 各鍵取預設;
-//  - 有嚴格鍵之入口(WCluster.cluster之kNumber決定分群數、seed決定可重現性, 皆為K3例外: 給了而無效即拒): 非一般物件之opt拒收'invalid opt: must be a readable object';
+//  - 有嚴格鍵之入口(WCluster.cluster之kNumber決定分群數、seed決定可重現性、mode決定算法、usePCA決定資料口徑、funDist決定距離, 皆為K3例外: 給了而無效即拒; mode、usePCA、funDist自2026-12-15 cl1208起): 非一般物件之opt拒收'invalid opt: must be a readable object';
 //  - 一般之鍵讀取拋錯(存取器拋錯)視為未給, 嚴格鍵讀取拋錯則拒; 訊息依V19, 不回顯輸入值(V20); opt.debug為true時非預期之輸入另經opt.funLog警告(K3).
 //斷言不內插opt本身(已撤銷之Proxy於組訊息時會拋錯), 一律以固定訊息之assert.ok或比對回傳之一般資料.
 
@@ -235,8 +235,20 @@ describe('V4/V11: 公開入口之鍵經getOptReader讀取(自有屬性、每鍵�
         ['useMethod', 'simple', { mode: 'k-medoids', kNumber: 3, usePCA: false }],
     ]
 
-    it('一般之鍵(mode、usePCA、nCompNIPALS、funDist、useMethod)讀取拋錯(存取器拋錯)時視為未給(同不給該鍵), 不拋錯', async function() {
+    it('一般之鍵(nCompNIPALS、useMethod)讀取拋錯(存取器拋錯)時視為未給(同不給該鍵), 不拋錯; mode、usePCA、funDist為嚴格鍵(2026-12-15 cl1208), 讀取拋錯即拒', async function() {
         for (let [key, value, rest] of loose) {
+            if (['mode', 'usePCA', 'funDist'].includes(key)) {
+                let t = { ...rest }
+                Object.defineProperty(t, key, {
+                    enumerable: true,
+                    get() {
+                        throw new Error('SECRET')
+                    }
+                })
+                let m = await msgOf(() => WCluster.cluster(rows, t))
+                assert.ok(typeof m === 'string' && m.startsWith(`invalid opt.${key}: must be `) && !m.includes('SECRET'), `${key}之存取器拋錯時拒收(固定訊息)`)
+                continue
+            }
             let def = await WCluster.cluster(rows, rest)
             let want = await WCluster.cluster(rows, { ...rest, [key]: value })
             assert.notDeepStrictEqual(want, def, `前提: ${key}之有效值改變結果`)
@@ -360,21 +372,21 @@ describe('K3 opt.debug: 公開入口之警告(固定詞彙, 不含輸入值; opt
         logs = []
     })
 
-    it('cluster: 一般之鍵給了非預期之輸入且opt.debug為true時警告, 取預設; 嚴格鍵不警告(直接拒收)', async function() {
-        let o = { mode: 'zzz', kNumber: 2, usePCA: 'SECRET1', nCompNIPALS: 'SECRET2', funDist: 'SECRET3', useMethod: 'SECRET4', debug: true, funLog }
+    it('cluster: 一般之鍵(nCompNIPALS、useMethod)給了非預期之輸入且opt.debug為true時警告, 取預設; 嚴格鍵(kNumber、seed、mode、usePCA、funDist)不警告(直接拒收)', async function() {
+        let o = { kNumber: 2, nCompNIPALS: 'SECRET2', useMethod: 'SECRET4', debug: true, funLog }
         let r = await WCluster.cluster(mat, o)
         assert.deepStrictEqual(r, await WCluster.cluster(mat, { kNumber: 2 }))
         assert.deepStrictEqual(logs.map((l) => l.msg), [
-            `[w-cluster cluster] invalid opt.mode: must be one of 'k-medoids', 'k-means', 'e-means', using default 'k-medoids'`,
-            '[w-cluster cluster] invalid opt.usePCA: must be a boolean, using default true',
             '[w-cluster cluster] invalid opt.nCompNIPALS: must be a positive integer, using default 2',
-            '[w-cluster cluster] invalid opt.funDist: must be a function, using default the Euclidean distance',
             `[w-cluster cluster] invalid opt.useMethod: must be one of 'fasterPAM', 'simple', using default 'fasterPAM'`,
         ])
         assert.ok(logs.every((l) => !l.msg.includes('SECRET') && l.reason === 'invalid'), '警告不得含輸入值')
-        //嚴格鍵給了無效值: 拒收, 不警告
+        //嚴格鍵給了無效值: 拒收, 不警告(mode、usePCA、funDist自2026-12-15 cl1208起為嚴格鍵)
         logs = []
         assert.strictEqual(await msgOf(() => WCluster.cluster(mat, { kNumber: 'SECRET', debug: true, funLog })), MSG_K)
+        assert.strictEqual(await msgOf(() => WCluster.cluster(mat, { mode: 'zzz', kNumber: 2, debug: true, funLog })), `invalid opt.mode: must be one of 'k-medoids', 'k-means', 'e-means'`)
+        assert.strictEqual(await msgOf(() => WCluster.cluster(mat, { usePCA: 'SECRET1', kNumber: 2, debug: true, funLog })), 'invalid opt.usePCA: must be a boolean')
+        assert.strictEqual(await msgOf(() => WCluster.cluster(mat, { funDist: 'SECRET3', kNumber: 2, debug: true, funLog })), 'invalid opt.funDist: must be a function')
         assert.strictEqual(logs.length, 0)
     })
 
@@ -394,7 +406,7 @@ describe('K3 opt.debug: 公開入口之警告(固定詞彙, 不含輸入值; opt
 
     it('opt.debug須恰為true才警告; 未給funLog時改以console.warn(不拋錯)', async function() {
         for (let debug of ['true', 1, false, null, undefined]) {
-            await WCluster.cluster(mat, { usePCA: 'x', debug, funLog })
+            await WCluster.cluster(mat, { useMethod: 'x', debug, funLog })
             await WCluster.cluster(rows, { mode: 'e-means', kNumber: 3, seed: 1, usePCA: false, nEpochs: 'x', debug, funLog })
             await WCluster.PCA(mat, { scale: 'x', debug, funLog })
         }
@@ -405,12 +417,12 @@ describe('K3 opt.debug: 公開入口之警告(固定詞彙, 不含輸入值; opt
             warns.push(m)
         }
         try {
-            await WCluster.cluster(mat, { usePCA: 'SECRET', debug: true })
+            await WCluster.cluster(mat, { useMethod: 'SECRET', debug: true })
         }
         finally {
             console.warn = orig
         }
-        assert.deepStrictEqual(warns, ['[w-cluster cluster] invalid opt.usePCA: must be a boolean, using default true'])
+        assert.deepStrictEqual(warns, [`[w-cluster cluster] invalid opt.useMethod: must be one of 'fasterPAM', 'simple', using default 'fasterPAM'`])
     })
 
     it('PCA: 鍵給了非預期之輸入且opt.debug為true時警告, 取預設', async function() {

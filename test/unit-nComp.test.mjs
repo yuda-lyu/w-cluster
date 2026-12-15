@@ -8,7 +8,7 @@ import getOptReader from 'wsemi/src/getOptReader.mjs'
 //套件規則帳本 sgud/rule/rulebook.md 之 R-EM-03(nCompNIPALS 之讀取,第951項④續修訂)與 R-OPT-01:
 //  - nCompNIPALS(PCA 降維後之維度)須為正整數(數字或數字字串,以 wsemi getOptReader 之 rd.int 讀取, 轉換後使用), 預設2;
 //  - 0、負數、非整數(1.5、2.9)、非數字字串、Infinity、NaN、布林、BigInt、包裝物件、陣列、物件等一律視為未給、取預設2(不再交給 ml-pca 拋其原生訊息、亦不再取整);
-//  - 有效值超過資料之維度時仍拒收(沿用既有: 上限取決於資料, 非 opt 本身之性質);
+//  - 有效值超過資料之維度時仍拒收(沿用既有: 上限取決於資料, 非 opt 本身之性質), 訊息為固定詞彙不回顯輸入值(K9, 2026-12-15 cl1208);
 //  - WCluster.PCA 與 WCluster.cluster(usePCA 為 true) 兩個入口之行為一致.
 //各格之值逐筆相異(依列號與欄號), 筆數(8)與維度(4)不相等
 
@@ -123,10 +123,11 @@ describe('nCompNIPALS 之讀取(R-EM-03 修訂, K3、K4)', function() {
         }
     })
 
-    it('超過資料之維度之有效整數仍拒收(上限取決於資料, 沿用既有): 訊息為 nCompNIPALS[N] is more than the dimension[D] of data', async function() {
+    it('超過資料之維度之有效整數仍拒收(上限取決於資料, 沿用既有): 訊息為固定詞彙(只帶資料之維度D, 不帶使用端給的N, K9)', async function() {
+        const msg = `invalid opt.nCompNIPALS: must be a positive integer not more than the dimension[${D}] of data`
         for (let v of [5, '5', 9]) {
-            assert.strictEqual(await msgOf(() => pca(v)), `nCompNIPALS[${Number(v)}] is more than the dimension[${D}] of data`, `PCA ${label(v)}`)
-            assert.strictEqual(await msgOf(() => clu(v)), `nCompNIPALS[${Number(v)}] is more than the dimension[${D}] of data`, `cluster ${label(v)}`)
+            assert.strictEqual(await msgOf(() => pca(v)), msg, `PCA ${label(v)}`)
+            assert.strictEqual(await msgOf(() => clu(v)), msg, `cluster ${label(v)}`)
         }
         //上限本身(= 維度)為有效
         assert.strictEqual(widthPCA(await pca(D)), D)
