@@ -11,6 +11,7 @@ import { fasterpam, first_k } from './k-medoids/index.mjs'
 import { emeans } from './WEmeans.mjs'
 import { newStats, centroidNorms, assignNearest } from './WClusterNearest.mjs'
 import { flattenMat, centerColumns } from './WClusterUtil.mjs'
+import { checkDist } from './pamMedoids.mjs'
 
 
 function euclidean(a, b) {
@@ -28,13 +29,13 @@ function kMedoidsFasterPAM(data, kNumber, funDist) {
     //fasterPAM後端, 先以funDist(或預設歐氏)建一次 n×n 距離矩陣(每對只算一次), 再跑fasterpam, 把結果轉回各群原始index
 
     let n = data.length
-    let dist = isfun(funDist) ? funDist : euclidean
+    let isCustom = isfun(funDist)
 
-    //建 n×n 對稱距離矩陣
+    //建 n×n 對稱距離矩陣; 使用者之funDist之回傳值須經checkDist檢測(與pamMedoids、claraMedoids同一判準與訊息), 內建之歐氏距離不檢
     let D = Array.from({ length: n }, () => new Float64Array(n))
     for (let i = 0; i < n; i++) {
         for (let j = i + 1; j < n; j++) {
-            let d = dist(data[i], data[j])
+            let d = isCustom ? checkDist(funDist(data[i], data[j]), i, j) : euclidean(data[i], data[j])
             D[i][j] = d
             D[j][i] = d
         }
@@ -66,8 +67,14 @@ function kMedoidsSimple(data, kNumber, funDist) {
         kp.set(v, k)
     })
 
+    //dist, 使用者之funDist之回傳值於每次呼叫時經checkDist檢測(該套件亦會以同一列呼叫, 其值同樣被使用故一併檢測); 未給時照傳null, 由該套件採用其歐氏距離
+    let dist = funDist
+    if (isfun(funDist)) {
+        dist = (a, b) => checkDist(funDist(a, b), kp.get(a), kp.get(b))
+    }
+
     //getInstance
-    let intance = kmeds.Clusterer.getInstance(data, kNumber, funDist)
+    let intance = kmeds.Clusterer.getInstance(data, kNumber, dist)
 
     //cluster
     let rs = intance.getClusteredData()

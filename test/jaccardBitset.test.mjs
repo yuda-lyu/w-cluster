@@ -2,6 +2,7 @@
 import assert from 'assert'
 import WCluster from '../src/WCluster.mjs'
 import { jaccardBitset, packBits, jaccardBits } from '../src/jaccardBitset.mjs'
+import { phiBitset } from '../src/phiBitset.mjs'
 
 
 //確定性PRNG(mulberry32), 使測試資料可重現
@@ -223,6 +224,64 @@ describe(`jaccardBitset: 位元之判定(K4、K5、N2)`, function() {
         v[32] = 1
         assert.strict.deepStrictEqual(packBits(v), [(1 << 31), 1])
         assert.strict.deepStrictEqual(jaccardBitset([]).data, [])
+    })
+
+})
+
+
+//列之形狀(比照phiBitset): rows須為陣列, 各列須為陣列或型別陣列且等長, 否則拋錯; 訊息只帶位置不帶輸入值(K9), 與phiBitset同一形狀
+describe(`jaccardBitset: 列之形狀(比照phiBitset)`, function() {
+
+    function msgOf(fn, rows) {
+        try {
+            fn(rows)
+            return null
+        }
+        catch (err) {
+            return err.message
+        }
+    }
+
+    let isSame = (rows, want, label) => {
+        assert.strict.strictEqual(msgOf(jaccardBitset, rows), want, `jaccardBitset ${label}`)
+        assert.strict.strictEqual(msgOf(phiBitset, rows), want, `phiBitset ${label}`)
+    }
+
+    it(`rows非陣列拋 invalid rows: must be an array`, function() {
+        for (let [label, v] of [['null', null], ['undefined', undefined], ['數字', 123], ['字串', '0101'], ['物件', {}], ['類陣列物件', { length: 1, 0: [1, 0], map: () => [] }], ['型別陣列', Uint8Array.from([1, 0])], ['Set', new Set([[1, 0]])]]) {
+            isSame(v, 'invalid rows: must be an array', label)
+        }
+    })
+
+    it(`某列非陣列或型別陣列拋 invalid rows[i]: must be an array(含字串列、類陣列物件、稀疏缺列)`, function() {
+        for (let [label, v] of [['null', null], ['undefined', undefined], ['字串', '010'], ['數字', 5], ['類陣列物件', { length: 3, 0: 1, 1: 0, 2: 1 }], ['DataView', new DataView(new ArrayBuffer(3))]]) {
+            isSame([[1, 0, 1], v], 'invalid rows[1]: must be an array', label)
+            isSame([v, [1, 0, 1]], 'invalid rows[0]: must be an array', label)
+        }
+        // eslint-disable-next-line no-sparse-arrays -- 測試缺列
+        isSame([[1, 0], , [1, 1]], 'invalid rows[1]: must be an array', '稀疏')
+    })
+
+    it(`列長不一拋 invalid rows[i]: must have the same length as rows[0](打包後之word數相同者亦然, 不靜默當0補足)`, function() {
+        isSame([[1, 0, 1], [1, 0]], 'invalid rows[1]: must have the same length as rows[0]', '較短')
+        isSame([[1, 0], [1, 1], [1, 0, 1]], 'invalid rows[2]: must have the same length as rows[0]', '較長')
+        isSame([[], [1]], 'invalid rows[1]: must have the same length as rows[0]', '首列為空')
+        isSame([new Array(33).fill(1), [1]], 'invalid rows[1]: must have the same length as rows[0]', 'word數不同')
+    })
+
+    it(`逐列檢測(先遇到者先拋): 前列之位元無效先於後列之形狀不符, 同phiBitset`, function() {
+        isSame([[1, 2], [1]], 'invalid rows[0][1]: must be 0 or 1', '首列位元無效')
+        isSame([[1, 0], [1], [1, 2]], 'invalid rows[1]: must have the same length as rows[0]', '次列列長不符')
+    })
+
+    it(`有效輸入不變: 一般陣列與型別陣列(可混用)所得之打包列相同; 各列皆為空陣列者照收`, function() {
+        let a = jaccardBitset([[1, 0, 1], [0, 1, 1]])
+        for (let T of [Uint8Array, Int32Array, Float64Array]) {
+            assert.strict.deepStrictEqual(jaccardBitset([T.from([1, 0, 1]), [0, 1, 1]]).data, a.data)
+        }
+        assert.strict.deepStrictEqual(a.data, [[5], [6]])
+        assert.strict.deepStrictEqual(jaccardBitset([[], []]).data, [[], []])
+        assert.strict.strictEqual(jaccardBitset([[1, 0]]).funDist, jaccardBits)
     })
 
 })

@@ -221,7 +221,8 @@ function resolveBatchLaw(batchLaw, d) {
  * @returns {Object} 回傳已解析之選項{ nEpochs, batchSize, alpha0, batchLaw, unusedThreshold, seed, init }, 未給者batchSize、alpha0、unusedThreshold為null(由規則或維度決定), seed為null(隨機), init預設'random'
  */
 function parseOpt(opt) {
-    let rd = getOptReader(OPT_TAG, opt)
+    //rd, keys使全部業務鍵先於debug、funLog讀取(規格V11)
+    let rd = getOptReader(OPT_TAG, opt, { keys: ['seed', 'nEpochs', 'batchSize', 'alpha0', 'batchLaw', 'unusedThreshold', 'init'] })
 
     //seed, 嚴格讀取置於最前(opt非一般物件時先拒收)
     let seed = rd.strictInt('seed', null, {}, 'a safe integer')

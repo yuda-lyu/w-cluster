@@ -9,8 +9,8 @@ function WPCAMat(data, opt = {}) {
 
     //rd, opt之讀取器(wsemi getOptReader, 規格V4、V11、K3): 只讀一般物件之自有屬性, 每鍵只讀一次, 讀取拋錯(存取器拋錯)之鍵與非預期之輸入視為未給而取預設;
     //本入口無K3例外之嚴格鍵, 故opt為非一般物件(陣列、函數、Date、類別實例、已撤銷之Proxy等)時整份視為未給(規格V4丙), 不拒收;
-    //opt.debug為true時非預期之輸入另經opt.funLog(否則console.warn)輸出警告(固定詞彙, 不含輸入值)
-    let rd = getOptReader('w-cluster PCA', opt)
+    //opt.debug為true時非預期之輸入另經opt.funLog(否則console.warn)輸出警告(固定詞彙, 不含輸入值); keys使全部業務鍵先於debug、funLog讀取(規格V11)
+    let rd = getOptReader('w-cluster PCA', opt, { keys: ['scale', 'nCompNIPALS'] })
 
     //scale, true: divide by the standard deviation
     let scale = rd('scale', true, isbol, 'a boolean', 'true')

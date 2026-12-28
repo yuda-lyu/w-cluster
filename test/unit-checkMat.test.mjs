@@ -361,7 +361,7 @@ describe('R-MAT-01: 各格與各列之檢測(位置、不回顯值、轉值)', f
         assert.strictEqual(await msgOf(() => WCluster.PCA(mkOuter(4294967296), { nCompNIPALS: 1 })), 'data is not eff. array')
     })
 
-    it('K4: 外層data之length於判型(isearr)之後才變為0時, checkMat自己取得之長度亦須檢測(以空運行得知length之讀取次數, 最後一次(checkMat所取)回0)', async function() {
+    it('K4: 外層data之length只讀一次, 讀得之值即檢測與走訪所用之值(其後才變者不影響; 讀得0者拒)', async function() {
         let mk = (zeroAt) => {
             let c = 0
             let p = new Proxy([[1, 2], [3, 4], [5, 6]], {
@@ -375,12 +375,11 @@ describe('R-MAT-01: 各格與各列之檢測(位置、不回顯值、轉值)', f
             })
             return { p, reads: () => c }
         }
-        let a = mk(0)
-        await WCluster.PCA(a.p, { nCompNIPALS: 1 })
-        let last = a.reads()
-        assert.ok(last >= 2, 'isearr與checkMat各至少讀一次')
-        let b = mk(last)
-        assert.strictEqual(await msgOf(() => WCluster.PCA(b.p, { nCompNIPALS: 1 })), 'data is not eff. array')
+        let want = await WCluster.PCA([[1, 2], [3, 4], [5, 6]], { nCompNIPALS: 1 })
+        let a = mk(2)
+        assert.deepStrictEqual(await WCluster.PCA(a.p, { nCompNIPALS: 1 }), want)
+        assert.strictEqual(a.reads(), 1)
+        assert.strictEqual(await msgOf(() => WCluster.PCA(mk(1).p, { nCompNIPALS: 1 })), 'data is not eff. array')
     })
 
     it('K4: 各列之length只讀一次(PCA入口; 讀得之值即配置與走訪所用之值)', async function() {
@@ -482,12 +481,12 @@ describe('R-MAT-01: 合法用法不因嚴格而被拒(單列、單欄、全同�
         }
     })
 
-    it('列長為0之打包結果(各列皆空陣列)之現行行為維持: reject data is not of the same type', async function() {
+    it('列長為0之打包結果(各列皆空陣列): reject 帶列位置之訊息', async function() {
         let pz = phiBitset([[], [], []])
         let jz = jaccardBitset([[], [], []])
         assert.deepStrictEqual(pz.data, [[], [], []])
         for (let pack of [pz, jz]) {
-            assert.strictEqual(await msgOf(() => WCluster.cluster(pack.data, { mode: 'k-medoids', kNumber: 2, usePCA: false, funDist: pack.funDist })), 'data is not of the same type')
+            assert.strictEqual(await msgOf(() => WCluster.cluster(pack.data, { mode: 'k-medoids', kNumber: 2, usePCA: false, funDist: pack.funDist })), 'invalid data[0]: must be a non-empty array')
         }
     })
 
@@ -546,7 +545,7 @@ describe('R-MAT-01: WCluster.PCA 之入口(與cluster共用同一檢測)', funct
     })
 
     it('PCA: 非有效陣列維持 data is not eff. array(既有訊息)', async function() {
-        for (let v of [[], [[]], {}, null, undefined, 123, 'abc', Float64Array.from([1, 2, 3])]) {
+        for (let v of [[], {}, null, undefined, 123, 'abc', Float64Array.from([1, 2, 3])]) {
             assert.strictEqual(await msgOf(() => WCluster.PCA(v)), 'data is not eff. array')
         }
     })

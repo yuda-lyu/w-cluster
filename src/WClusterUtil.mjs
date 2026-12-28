@@ -11,6 +11,7 @@ import isenum from 'wsemi/src/isenum.mjs'
 const TWO32 = 4294967296
 const FLOAT64_TINY = 2.2250738585072014e-308 //最小之正規64位元浮點數(對應np.finfo('float64').tiny)
 const MAX_ABS_VALUE = 1e100 //分群資料元素之絕對值上限: 平方、內積與批次/收尾之和(列數*維度*1e200)皆不致溢位
+const MAX_CELLS = 4294967295 //flattenMat之格數(列數*維度)上限: 2^32-1, 即陣列長度之上限; 明定之數值, 不隨執行環境之型別陣列上限或可用記憶體而異
 
 
 /**
@@ -380,12 +381,37 @@ function splitClusters(C, d, k, weight, unused, donor, usage, rng, eps) {
 }
 
 
+//checkAbsCell, 單格(已為數字)之絕對值不得大於MAX_ABS_VALUE(checkMaxAbs與flattenMat共用同一訊息)
+function checkAbsCell(x, i, j) {
+    if (x > MAX_ABS_VALUE || x < -MAX_ABS_VALUE) {
+        throw new Error(`invalid data[${i}][${j}]: must be a valid number with absolute value at most 1e100`)
+    }
+}
+
+
+/**
+ * 檢測數值矩陣各格之絕對值不大於1e100(e-means之資料限制), 不符即拋錯, 訊息只帶位置不帶輸入值
+ *
+ * 由WClusterCore於PCA之前對使用者給的原始格(已轉為數字)呼叫: PCA之標準化會把超出上限之格縮回上限之內, 只檢測其輸出等於不檢測
+ *
+ * @param {Array} mat 輸入數值矩陣(各列為等長之數字陣列, 即checkMat或getEffMat之結果)
+ */
+function checkMaxAbs(mat) {
+    for (let i = 0; i < mat.length; i++) {
+        let row = mat[i]
+        for (let j = 0; j < row.length; j++) {
+            checkAbsCell(row[j], i, j)
+        }
+    }
+}
+
+
 /**
  * 將數據陣列(陣列之陣列)檢測並攤平為列優先之Float64Array
  *
  * 檢測依輸入規格: 資料為必須參數, 非預期輸入即拋錯(同步throw, 於async入口轉為reject); 每個元素須為有效數字(數字或數字字串, 以wsemi isenum判定, 轉換後之值才使用),
  * 標記字串('-'、'NP'等)、null、布林、NaN、Infinity皆為無效; 另限定絕對值不大於1e100(使平方、內積與各群之和不致溢位);
- * 錯誤訊息只帶位置與期望之種類, 不帶輸入值(V19、V20); 各列之形狀先於配置記憶體檢測
+ * 錯誤訊息只帶位置與期望之種類, 不帶輸入值(V19、V20); 各列之形狀與格數上限(MAX_CELLS)先於配置記憶體檢測
  *
  * @param {Array} data 輸入數據陣列(各列為等長之陣列)
  * @returns {Object} 回傳{ X, n, d }，X為列優先之Float64Array(長度n*d)
@@ -410,6 +436,10 @@ function flattenMat(data) {
             throw new Error(`invalid data[${i}]: must have the same length as data[0]`)
         }
     }
+    //格數上限為明定之數值, 判定與執行環境可配置之記憶體無關; 未超過上限而仍配置失敗者(記憶體不足)另以固定訊息拋出
+    if (n * d > MAX_CELLS) {
+        throw new Error('invalid data: must have at most 4294967295 cells')
+    }
     let X
     try {
         X = new Float64Array(n * d)
@@ -427,9 +457,7 @@ function flattenMat(data) {
                 throw new Error(`invalid data[${i}][${j}]: must be a valid number`)
             }
             let x = Number(v)
-            if (x > MAX_ABS_VALUE || x < -MAX_ABS_VALUE) {
-                throw new Error(`invalid data[${i}][${j}]: must be a valid number with absolute value at most 1e100`)
-            }
+            checkAbsCell(x, i, j)
             X[o + j] = x
         }
     }
@@ -469,4 +497,4 @@ function centerColumns(X, n, d) {
 }
 
 
-export { seedU32, epochSeed, makeRng, permutation, initRows, pickRows, initKMeansPP, nextUp, nextDown, splitClusters, flattenMat, centerColumns, MAX_ABS_VALUE }
+export { seedU32, epochSeed, makeRng, permutation, initRows, pickRows, initKMeansPP, nextUp, nextDown, splitClusters, checkMaxAbs, flattenMat, centerColumns, MAX_ABS_VALUE }

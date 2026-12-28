@@ -1695,11 +1695,77 @@ describe('WCluster.cluster mode=e-means(API)', function() {
         }
     })
 
-    it('flattenMat 先驗各列之形狀再配置記憶體: 超大之稀疏列得到固定訊息而非原生配置錯誤', function() {
+    //withAlloc, 暫以替身取代全域之Float64Array(同步區段, 結束即還原): 只記錄所要求之長度而不配置, 並拋出替身之錯誤; 測試不真的配置大塊記憶體
+    let withAlloc = (fn) => {
+        let orig = globalThis.Float64Array
+        let lens = []
+        let msg = null
+        globalThis.Float64Array = function(len) {
+            lens.push(len)
+            throw new RangeError('SECRET-ALLOC')
+        }
+        try {
+            fn()
+        }
+        catch (err) {
+            msg = err.message
+        }
+        finally {
+            globalThis.Float64Array = orig
+        }
+        return { lens, msg }
+    }
+
+    it('flattenMat 格數上限為明定之4294967295(2^32-1, 與可配置之記憶體無關): 超過即拒而不配置; 恰為上限者進入配置', function() {
+        let MSG_CELLS = 'invalid data: must have at most 4294967295 cells'
+        //超過上限: 恰多1格(2^32 = 2列 x 2^31欄)、遠大於上限; 皆於配置之前拒收
+        for (let [n, d] of [[2, 2147483648], [3, 1431655766], [2, 4294967295]]) {
+            let r = withAlloc(() => flattenMat(Array.from({ length: n }, () => new Array(d))))
+            assert.deepStrictEqual(r, { lens: [], msg: MSG_CELLS }, `${n} x ${d}`)
+        }
+        //恰為上限(1列 x 2^32-1欄、3列 x 1431655765欄): 不因上限而拒, 以該格數要求配置
+        for (let [n, d] of [[1, 4294967295], [3, 1431655765]]) {
+            let r = withAlloc(() => flattenMat(Array.from({ length: n }, () => new Array(d))))
+            assert.deepStrictEqual(r, { lens: [4294967295], msg: 'invalid data: must be small enough to be processed in memory' }, `${n} x ${d}`)
+        }
+    })
+
+    it('flattenMat 先驗各列之形狀再配置記憶體: 列長不等者於配置前即拒收; 配置失敗得到固定訊息而非原生錯誤', function() {
         let huge = () => new Array(4294967295)
-        assert.throws(() => flattenMat([huge(), huge()]), { message: 'invalid data: must be small enough to be processed in memory' })
-        //列長不等時於配置前即拒收(不因data[0]之長度而配置)
-        assert.throws(() => flattenMat([huge(), [1]]), { message: 'invalid data[1]: must have the same length as data[0]' })
+        assert.deepStrictEqual(withAlloc(() => flattenMat([huge(), [1]])), { lens: [], msg: 'invalid data[1]: must have the same length as data[0]' })
+        assert.deepStrictEqual(withAlloc(() => flattenMat([[1, 2], [3, 4]])), { lens: [4], msg: 'invalid data: must be small enough to be processed in memory' })
+    })
+
+    it('1e100上限以使用者給的原始格為準(於PCA之前檢測): usePCA為true、false皆拒, 純數據陣列與物件陣列皆然, 訊息只帶位置', async function() {
+        let MSG = (i, j) => `invalid data[${i}][${j}]: must be a valid number with absolute value at most 1e100`
+        let msgOf = async (data, o) => {
+            try {
+                await WCluster.cluster(data, o)
+                return null
+            }
+            catch (err) {
+                return err.message
+            }
+        }
+        let base = { mode: 'e-means', kNumber: 2, seed: 1 }
+        let big = [1.0000001e100, -1.0000001e100, 1e120, '1e200', Number.MAX_VALUE]
+        for (let v of big) {
+            for (let opt of [{}, { usePCA: true }, { usePCA: false }]) {
+                assert.strictEqual(await msgOf([[1, 2], [3, v], [5, 7]], { ...base, ...opt }), MSG(1, 1), `mat ${v} ${JSON.stringify(opt)}`)
+                assert.strictEqual(await msgOf([[1, 2], [3, 4], [v, 7]], { ...base, ...opt }), MSG(2, 0), `mat ${v} ${JSON.stringify(opt)}`)
+                assert.strictEqual(await msgOf([[v, 2], [3, 4], [5, 7]], { ...base, ...opt }), MSG(0, 0), `mat ${v} ${JSON.stringify(opt)}`)
+                //物件陣列: j為有效欄位(keys)之序
+                assert.strictEqual(await msgOf([{ name: 'p', a: 1, b: 2 }, { name: 'q', a: 3, b: v }, { name: 'r', a: 5, b: 7 }], { ...base, ...opt }), MSG(1, 1), `ltdt ${v} ${JSON.stringify(opt)}`)
+            }
+        }
+        //恰為上限者照收
+        for (let usePCA of [true, false]) {
+            assert.strictEqual(await msgOf([[1e100, 2], [-1e100, 4], ['1e100', 7]], { ...base, usePCA }), null, `usePCA=${usePCA}`)
+        }
+        //其他mode無此上限(k-means於usePCA為true時, 標準化後其餘兩列幾乎重合, 由第三方之分群以其自身訊息失敗, 與本上限無關, 故不在此列)
+        for (let [mode, usePCA] of [['k-medoids', true], ['k-medoids', false], ['k-means', false]]) {
+            assert.strictEqual(await msgOf([[1, 2], [3, 1e120], [5, 7]], { ...base, mode, usePCA }), null, `${mode} usePCA=${usePCA}`)
+        }
     })
 
     it('flattenMat 回傳列優先之Float64Array並以轉換後之值填入(數字字串轉數值)', function() {

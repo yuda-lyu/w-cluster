@@ -96,7 +96,7 @@ function claraMedoids(n, funDist, k, opt = {}) {
     n = checkN(n)
     checkFunDist(funDist)
     k = checkK(k, n)
-    let rd = getOptReader('w-cluster claraMedoids', opt)
+    let rd = getOptReader('w-cluster claraMedoids', opt, { keys: ['seed', 'nSamples', 'sampleSize', 'maxIter', 'tol'] }) //keys: 全部業務鍵先於debug、funLog讀取(規格V11)
     let seed = rd.strictInt('seed', null, {}, 'a safe integer')
     let nSamples = rd.int('nSamples', 5, { min: 1 }, 'a positive integer')
     let sampleSize = rd.int('sampleSize', 40 + 2 * k, { min: k }, 'an integer not smaller than k')

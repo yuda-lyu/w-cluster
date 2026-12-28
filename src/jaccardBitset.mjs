@@ -17,9 +17,13 @@
 //   4) 位元之判定(規格 K4、K5、N2): 每個元素須為 0 或 1, 數字或數字字串皆可(如 0、1、'0'、'1'、' 1 '、'1.0'; 以 wsemi isenum 判定、Number 轉值,
 //      轉換後之值才使用, 故 '0' 為 0 位元、不再因為是非空字串而被當成 1)。布林(true/false 不當 1/0)、null、undefined、NaN、其他數值(2、0.5)與
 //      非數字字串('x'、'')一律拋錯, 訊息只帶位置不帶輸入值(如 invalid rows[0][2]: must be 0 or 1)。
+//   5) 列之形狀(同 phiBitset): rows 非陣列拋 invalid rows: must be an array; 某列非陣列或型別陣列(如字串、null)拋 invalid rows[i]: must be an array;
+//      列長與首列不同拋 invalid rows[i]: must have the same length as rows[0]。packBits(v) 只收單一列, 不檢測列之型別。
 
 
 import isenum from 'wsemi/src/isenum.mjs'
+import isarr from 'wsemi/src/isarr.mjs'
+import isArrOrTypedArr from 'wsemi/src/isArrOrTypedArr.mjs'
 
 
 //取單一元素之位元候選值(K4: 檢測之值即使用之值): 須經 isenum 判定為有效數字後以 Number 轉值, 非有效數字回 NaN。
@@ -31,7 +35,7 @@ function toBit(x) {
 
 
 //把單一 0/1 陣列打包成 plain Array(每元素為一個 32-bit word), ri 為該列於 rows 之索引(僅供錯誤訊息; 未給時訊息以 v 稱呼該列)。
-//  用 plain Array(非 Uint32Array)以相容 WCluster 的陣列型別檢核(isearr 只認真正 Array)。
+//  用 plain Array(非 Uint32Array), 因 WCluster.cluster 之各列只收真正之 Array, 不收型別陣列。
 function packRow(v, ri) {
     let nw = Math.ceil(v.length / 32)
     let w = new Array(nw).fill(0)
@@ -77,9 +81,27 @@ function jaccardBits(wa, wb) {
 
 
 //便利函數: 輸入 0/1 列陣列, 回傳 { data:打包後列陣列, funDist:jaccardBits }, 直接餵 WCluster.cluster。
-//  各列之元素須為 0 或 1(數字或數字字串), 否則拋錯(見注意 4)。
+//  rows 須為陣列(可為空陣列), 各列須為陣列或型別陣列且等長, 各列之元素須為 0 或 1(數字或數字字串), 否則拋錯(見注意 4、5); 逐列檢測, 先遇到者先拋。
 function jaccardBitset(rows) {
-    let data = rows.map((v, i) => packRow(v, i))
+    if (!isarr(rows)) {
+        throw new Error('invalid rows: must be an array')
+    }
+    let n = rows.length
+    let N = 0
+    let data = new Array(n)
+    for (let r = 0; r < n; r++) {
+        let v = rows[r]
+        if (!isArrOrTypedArr(v)) {
+            throw new Error(`invalid rows[${r}]: must be an array`)
+        }
+        if (r === 0) {
+            N = v.length
+        }
+        else if (v.length !== N) {
+            throw new Error(`invalid rows[${r}]: must have the same length as rows[0]`)
+        }
+        data[r] = packRow(v, r)
+    }
     return { data, funDist: jaccardBits }
 }
 

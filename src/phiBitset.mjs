@@ -17,6 +17,7 @@
 //   2) phi 之算式之各項皆為整數: N·n11 − n1·n2 於 N ≤ 2^26 時恰為整數; 分母之乘積大於 2^53 時有捨入, 結果夾於 [−1, 1](距離夾於 [0, 2])。
 //      同因, 位數約 2 萬以上時, 內容相同之兩列之距離可能為 1.1e-16 而非恰 0(位數以下者恰為 0)。
 //   3) 位元之判定同 jaccardBitset: 元素須為 0 或 1(數字或數字字串, 以 wsemi isenum 判定、Number 轉值), 其餘(布林、null、NaN、2、0.5、'x')拋錯, 訊息只帶位置不帶輸入值。
+//   4) data 為本函數內部使用之同一份打包列(不另複製), 供作 WCluster.cluster 之 data 與 funDist 之引數, 使用端不應改動: funDistIndex 用預先算好之各列 1 之位數, 改動 data 後 funDist 與 funDistIndex 之結果皆不保證(兩者亦可能不同)。
 
 
 import isenum from 'wsemi/src/isenum.mjs'
@@ -40,7 +41,7 @@ function phiOfCounts(N, n11, n1, n2) {
  * 0/1 列之 phi 相關之距離(1 − phi)之位元打包版
  *
  * @param {Array} rows 輸入列之陣列，各列為等長之0/1陣列或型別陣列(元素為0或1之數字或數字字串，以wsemi isenum判定、Number轉值)；可為空陣列(無列)；列長可為0(各列之phi皆無定義，距離皆為1)
- * @returns {Object} 回傳 { data, nBits, funDist, funDistIndex }：data為各列打包後之陣列(每元素為一個32位元之word，plain Array，可直接作為WCluster.cluster之data且須搭配usePCA為false)；nBits為列長；funDist(t1, t2)收兩個打包後之列(須為data之元素或同長之word陣列)回傳距離；funDistIndex(i, j)收兩列之索引(0至列數-1之整數，數字或數字字串)回傳距離(各列之1之位數已預先算好，較快)；距離 = 1 − phi，phi = (N·n11 − n1·n2) ÷ sqrt(n1·(N − n1)·n2·(N − n2))，某列全為0或全為1者phi記為0(距離1)，結果夾於[0, 2]
+ * @returns {Object} 回傳 { data, nBits, funDist, funDistIndex }：data為各列打包後之陣列(每元素為一個32位元之word，plain Array，可直接作為WCluster.cluster之data且須搭配usePCA為false)，供funDist使用，不應改動(改動後funDist與funDistIndex之結果皆不保證)；nBits為列長；funDist(t1, t2)收兩個打包後之列(須為data之元素或同長之word陣列)回傳距離；funDistIndex(i, j)收兩列之索引(0至列數-1之整數，數字或數字字串)回傳距離(各列之1之位數已預先算好，較快)；距離 = 1 − phi，phi = (N·n11 − n1·n2) ÷ sqrt(n1·(N − n1)·n2·(N − n2))，某列全為0或全為1者phi記為0(距離1)，結果夾於[0, 2]
  * @throws {Error} rows非陣列拋invalid rows: must be an array；某列非陣列或型別陣列拋invalid rows[i]: must be an array；列長不一拋invalid rows[i]: must have the same length as rows[0]；元素非0或1拋invalid rows[i][j]: must be 0 or 1；funDist之引數非同長之陣列拋invalid t1: must be a packed row of phiBitset(t2同)；funDistIndex之引數非範圍內之整數拋invalid i: must be an integer from 0 to the number of rows - 1(j同)；訊息皆不含輸入值
  * @example
  *

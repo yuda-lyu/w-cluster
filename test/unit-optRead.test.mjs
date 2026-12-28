@@ -2,6 +2,9 @@
 import assert from 'assert'
 import vm from 'vm'
 import WCluster from '../src/WCluster.mjs'
+import { parseOpt } from '../src/WEmeans.mjs'
+import { pamMedoids } from '../src/pamMedoids.mjs'
+import { claraMedoids } from '../src/claraMedoids.mjs'
 import getOptReader from 'wsemi/src/getOptReader.mjs'
 
 
@@ -433,6 +436,96 @@ describe('K3 opt.debug: 公開入口之警告(固定詞彙, 不含輸入值; opt
             '[w-cluster PCA] invalid opt.nCompNIPALS: must be a positive integer, using default 2',
         ])
         assert.ok(logs.every((l) => !l.msg.includes('SECRET')), '警告不得含輸入值')
+    })
+
+})
+
+
+describe('V11: debug、funLog晚於全部業務鍵之讀取(各鍵之值不因警告是否輸出而有先後之別)', function() {
+
+    beforeEach(function() {
+        getOptReader.resetWarned()
+    })
+
+    //mkOpt, 各鍵皆為存取器並依序記錄其讀取; 於讀debug時把其餘各鍵之值改為後值(晚於debug才讀之鍵即取到後值)
+    function mkOpt(first, after) {
+        let order = []
+        let logs = []
+        let cur = { ...first }
+        let opt = {}
+        for (let key of [...Object.keys(first), 'debug', 'funLog']) {
+            Object.defineProperty(opt, key, {
+                enumerable: true,
+                get() {
+                    order.push(key)
+                    if (key === 'debug') {
+                        cur = { ...after }
+                        return true
+                    }
+                    return key === 'funLog' ? (msg) => logs.push(msg) : cur[key]
+                },
+            })
+        }
+        return { opt, order, logs }
+    }
+
+    //isLate, 業務鍵皆各讀一次, 其後才讀debug、funLog(各一次)
+    function isLate(order, keys, label) {
+        assert.deepStrictEqual(order.slice(-2), ['debug', 'funLog'], `${label}: ${order.join()}`)
+        assert.deepStrictEqual(order.slice(0, -2).sort(), [...keys].sort(), `${label}: ${order.join()}`)
+    }
+
+    it('cluster: 共同鍵(mode、kNumber、usePCA、nCompNIPALS、funDist、useMethod)皆先於debug、funLog, 且取呼叫當下之值', async function() {
+        let first = { mode: 'k-medoids', kNumber: 3, usePCA: false, nCompNIPALS: 'x', funDist: null, useMethod: 'simple' }
+        let after = { mode: 'zzz', kNumber: 'x', usePCA: 'x', nCompNIPALS: 1, funDist: 'x', useMethod: 'x' }
+        let { opt, order, logs } = mkOpt(first, after)
+        assert.deepStrictEqual(await WCluster.cluster(mat, opt), await WCluster.cluster(mat, { ...first, nCompNIPALS: 2 }))
+        isLate(order, Object.keys(first), 'cluster')
+        assert.deepStrictEqual(logs, ['[w-cluster cluster] invalid opt.nCompNIPALS: must be a positive integer, using default 2'])
+    })
+
+    it('cluster: 模式專用鍵維持條件讀取(V11之例外): k-medoids不讀seed與e-means之鍵, k-means只多讀seed', async function() {
+        let first = { mode: 'k-medoids', kNumber: 2, usePCA: false, seed: 1, nEpochs: 2, batchSize: 3, alpha0: 0.3, batchLaw: 'quality', unusedThreshold: 0.2, init: 'random' }
+        let a = mkOpt(first, first)
+        await WCluster.cluster(mat, a.opt)
+        assert.deepStrictEqual(a.order, ['mode', 'kNumber', 'usePCA', 'debug', 'funLog'])
+        //k-means之seed於mode判定後才讀, 故晚於debug、funLog(同e-means之七鍵)
+        let b = mkOpt({ ...first, mode: 'k-means' }, first)
+        await WCluster.cluster(mat, b.opt)
+        assert.deepStrictEqual(b.order, ['mode', 'kNumber', 'usePCA', 'debug', 'funLog', 'seed'])
+        let c = mkOpt({ ...first, mode: 'e-means' }, first)
+        await WCluster.cluster(mat, c.opt)
+        assert.deepStrictEqual(c.order, ['mode', 'kNumber', 'usePCA', 'debug', 'funLog', 'seed', 'nEpochs', 'batchSize', 'alpha0', 'batchLaw', 'unusedThreshold', 'init'])
+    })
+
+    it('PCA: scale、nCompNIPALS先於debug、funLog', async function() {
+        let first = { scale: 'x', nCompNIPALS: 1 }
+        let { opt, order, logs } = mkOpt(first, { scale: true, nCompNIPALS: 2 })
+        assert.deepStrictEqual(await WCluster.PCA(mat, opt), await WCluster.PCA(mat, { nCompNIPALS: 1 }))
+        isLate(order, Object.keys(first), 'PCA')
+        assert.strictEqual(logs.length, 1)
+    })
+
+    it('e-means之parseOpt: 七鍵先於debug、funLog', function() {
+        let first = { nEpochs: 'x', batchSize: 4, alpha0: 0.3, batchLaw: 'quality', unusedThreshold: 0.2, seed: 7, init: 'k-means++' }
+        let { opt, order, logs } = mkOpt(first, { nEpochs: 1, batchSize: 1, alpha0: 1, batchLaw: 'auto', unusedThreshold: 0, seed: 1, init: 'random' })
+        assert.deepStrictEqual(parseOpt(opt), { ...first, nEpochs: 5 })
+        isLate(order, Object.keys(first), 'parseOpt')
+        assert.strictEqual(logs.length, 1)
+    })
+
+    it('pamMedoids(maxIter、tol)、claraMedoids(seed、nSamples、sampleSize、maxIter、tol): 皆先於debug、funLog', function() {
+        let fun = (i, j) => Math.abs(rows[i][0] - rows[j][0]) + Math.abs(rows[i][1] - rows[j][1])
+        let p1 = { maxIter: 'x', tol: 0.5 }
+        let p = mkOpt(p1, { maxIter: 0, tol: 0 })
+        assert.deepStrictEqual(pamMedoids(20, fun, 3, p.opt), pamMedoids(20, fun, 3, { tol: 0.5 }))
+        isLate(p.order, Object.keys(p1), 'pamMedoids')
+        assert.strictEqual(p.logs.length, 1)
+        let c1 = { seed: 3, nSamples: 'x', sampleSize: 12, maxIter: 50, tol: 0.5 }
+        let c = mkOpt(c1, { seed: 4, nSamples: 1, sampleSize: 4, maxIter: 0, tol: 0 })
+        assert.deepStrictEqual(claraMedoids(20, fun, 3, c.opt), claraMedoids(20, fun, 3, { seed: 3, sampleSize: 12, maxIter: 50, tol: 0.5 }))
+        isLate(c.order, Object.keys(c1), 'claraMedoids')
+        assert.strictEqual(c.logs.length, 1)
     })
 
 })

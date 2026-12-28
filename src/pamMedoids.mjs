@@ -50,13 +50,19 @@ function checkK(k, n) {
 }
 
 
-//distOf, 呼叫 funDist(a, b) 並檢查回傳為非負之有限數(訊息只帶索引, 不帶回傳值)
-function distOf(funDist, a, b) {
-    let v = funDist(a, b)
+//checkDist, 檢查使用者之距離函數對第 a、b 點之回傳值 v 為非負之有限數, 通過則原值回傳(訊息只帶索引, 不帶回傳值)
+//  使用者之 funDist 之全部呼叫處共用本判準與訊息: distOf(pamMedoids、claraMedoids)、WClusterMat 之兩種 k-medoids 後端
+function checkDist(v, a, b) {
     if (typeof v !== 'number' || !(v >= 0) || v === Infinity) {
         throw new Error(`invalid funDist(${a}, ${b}): must return a non-negative finite number`)
     }
     return v
+}
+
+
+//distOf, 呼叫 funDist(a, b) 並檢查其回傳值
+function distOf(funDist, a, b) {
+    return checkDist(funDist(a, b), a, b)
 }
 
 
@@ -258,7 +264,7 @@ function pamMedoids(n, funDist, k, opt = {}) {
     n = checkN(n)
     checkFunDist(funDist)
     k = checkK(k, n)
-    let rd = getOptReader('w-cluster pamMedoids', opt)
+    let rd = getOptReader('w-cluster pamMedoids', opt, { keys: ['maxIter', 'tol'] }) //keys: 全部業務鍵先於debug、funLog讀取(規格V11)
     let { maxIter, tol } = readPamOpt(rd)
     let ids = new Array(n)
     for (let i = 0; i < n; i++) {
@@ -270,5 +276,5 @@ function pamMedoids(n, funDist, k, opt = {}) {
 }
 
 
-export { pamMedoids, pamCore, pamBuild, pamSwap, distMatrixOf, distOf, checkN, checkFunDist, checkK, readPamOpt, MSG_SUM }
+export { pamMedoids, pamCore, pamBuild, pamSwap, distMatrixOf, distOf, checkDist, checkN, checkFunDist, checkK, readPamOpt, MSG_SUM }
 export default pamMedoids

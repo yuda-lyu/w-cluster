@@ -1,22 +1,67 @@
-import each from 'lodash-es/each.js'
-import size from 'lodash-es/size.js'
 import map from 'lodash-es/map.js'
 import isbol from 'wsemi/src/isbol.mjs'
 import isenum from 'wsemi/src/isenum.mjs'
 import isfun from 'wsemi/src/isfun.mjs'
-import isearr from 'wsemi/src/isearr.mjs'
+import isarr from 'wsemi/src/isarr.mjs'
+import isobj from 'wsemi/src/isobj.mjs'
 import iseobj from 'wsemi/src/iseobj.mjs'
 import getOptReader from 'wsemi/src/getOptReader.mjs'
-import checkMat from './WClusterCheckMat.mjs'
+import checkMat, { rowCountOf } from './WClusterCheckMat.mjs'
 import WPCAMat from './WPCAMat.mjs'
 import WClusterMat from './WClusterMat.mjs'
+import { checkMaxAbs } from './WClusterUtil.mjs'
 
 
 //可用之分群方法(mode為嚴格鍵, 給了而不在此白名單即拒; WClusterMat只收已檢測之值, 不再重複白名單)
 const MODES = ['k-medoids', 'k-means', 'e-means']
 
 
-//getEffMat, 由物件陣列(ltdt, 各列已為非空之一般物件)取有效欄位與其數據(規格K4、N1、N2)
+//COMMON_KEYS, 各mode共同之鍵: 交getOptReader預讀, 使其先於debug、funLog讀取(規格V11)
+//  模式專用鍵(seed、e-means之六鍵)維持依mode條件讀取(k-medoids不讀取), 不在此列, 為V11之例外(見規則帳本R-OPT-01)
+const COMMON_KEYS = ['mode', 'kNumber', 'usePCA', 'nCompNIPALS', 'funDist', 'useMethod']
+
+
+//rowTypeOf, 單列之種類: 物件為'obj'(含無自有可列舉鍵之空物件, 由getEffMat以[無有效欄位]拒收), 陣列為'mat'(含空陣列與各格無效者, 由checkMat以列、格之位置拒收), 其餘(null、數字、字串、型別陣列等)為''
+function rowTypeOf(v) {
+    if (isarr(v)) {
+        return 'mat'
+    }
+    if (iseobj(v)) {
+        return 'obj'
+    }
+    if (isobj(v)) {
+        //iseobj為否: 無自有可列舉鍵, 或讀鍵即拋錯而無法判定(後者不視為物件列, 不外露陷阱之訊息)
+        try {
+            if (Object.keys(v).length === 0) {
+                return 'obj'
+            }
+        }
+        catch (err) {}
+    }
+    return ''
+}
+
+
+//takeRows, 取定data之各列(每列只讀一次)與其種類: 回傳{ rows, type }, type為'obj'、'mat', 各列種類不一致或有非物件非陣列之列時為''(遇到即停, 不走訪其餘列, 超大之稀疏陣列亦立即得知)
+//  其後之檢測、分群與gltdt一律用rows, 不再讀使用者之外層陣列: 呼叫後(分群為非同步)對外層陣列之替換、刪除、增加不影響結果; 各列仍為使用者原列之同一參照(不複製)
+function takeRows(data, n) {
+    let rows = []
+    let type = ''
+    for (let i = 0; i < n; i++) {
+        let row = data[i]
+        let t = rowTypeOf(row)
+        if (t === '' || (i > 0 && t !== type)) {
+            type = ''
+            break
+        }
+        type = t
+        rows.push(row)
+    }
+    return { rows, type }
+}
+
+
+//getEffMat, 由物件陣列(ltdt, 各列已為物件, 可為空物件)取有效欄位與其數據(規格K4、N1、N2)
 //  有效欄位: 每一列皆有該欄(自有可列舉字串鍵)且其值皆為有效數字(wsemi isenum: 有限數字, 或去頭尾空白後為十進位寫法之數字字串, 轉換後為有限數且未下溢);
 //    任一列缺該欄、或該欄任一列之值不是有效數字(null、undefined、布林、NaN、±Infinity、'0x10'、'Infinity'、標記字串如'-'等)者整欄略過, 與該列為第幾列無關;
 //    各列欄集合不一致時不拒絕、不補值, 只取各列皆有之數值欄(每列之值依同一欄序取出, 不因缺欄而錯位)
@@ -66,19 +111,17 @@ function getEffMat(ltdt) {
 
 async function WClusterCore(data, opt = {}) {
 
-    //check
-    if (!isearr(data)) {
-        throw new Error('data is not eff. array')
-    }
+    //n, 數據列數(非陣列或無任何列者拋錯, 與WCluster.PCA共用)
+    let n = rowCountOf(data)
 
-    //n, 數據列數
-    let n = size(data)
+    //rows, 呼叫當下各列之參照; type, 列之種類(種類不符之拋錯置於opt讀取之後, 維持錯誤之先後)
+    let { rows, type } = takeRows(data, n)
 
     //rd, opt之讀取器(wsemi getOptReader, 規格V4、V11、K3): 只讀一般物件之自有屬性, 每鍵只讀一次, 讀取拋錯(存取器拋錯)之鍵與非預期之輸入視為未給而取預設;
     //opt.debug為true時非預期之輸入另經opt.funLog(否則console.warn)輸出警告(固定詞彙, 不含輸入值).
     //本入口有K3例外之嚴格鍵(mode、usePCA、funDist、kNumber、seed: 皆決定分群所依之資料與算法或可重現性, 給了而無效即拒), 故opt為非一般物件(陣列、函數、Date、類別實例、已撤銷之Proxy等, 判型為'invalid'、'unreadable')時,
     //嚴格讀取拋'invalid opt: must be a readable object'(拒收, 規格V4丙), 不視為未給; opt為undefined、null視為未給
-    let rd = getOptReader('w-cluster cluster', opt)
+    let rd = getOptReader('w-cluster cluster', opt, { keys: COMMON_KEYS })
 
     //mode, K3例外(決定分群所依之算法, 規格§11〈決定資料口徑之opt比照〉): 須為'k-medoids'、'k-means'、'e-means'之一, undefined、null取預設'k-medoids', 給了而無效即拒(原靜默改用k-medoids, 如'kmeans'拼錯即跑k-medoids)
     let mode = rd.strictEnum('mode', 'k-medoids', MODES)
@@ -123,25 +166,9 @@ async function WClusterCore(data, opt = {}) {
         }
     }
 
-    let type = ''
-    let iobj = 0
-    let imat = 0
-    each(data, (v) => {
-        if (iseobj(v)) {
-            iobj += 1
-        }
-        else if (isearr(v)) {
-            imat += 1
-        }
-    })
-    if (iobj === n) {
-        type = 'obj'
-    }
-    else if (imat === n) {
-        type = 'mat'
-    }
-    else {
-        throw new Error('data is not of the same type')
+    //check, 列之種類: 僅1列者無[不一致]可言, 以該列之位置拒收(同WCluster.PCA)
+    if (type === '') {
+        throw new Error(n === 1 ? 'invalid data[0]: must be an array' : 'data is not of the same type')
     }
 
     let ks = null
@@ -149,7 +176,7 @@ async function WClusterCore(data, opt = {}) {
     if (type === 'obj') {
 
         //getEffMat, 有效欄位與其數據(各格檢測後以Number轉值)
-        let r = getEffMat(data)
+        let r = getEffMat(rows)
         ks = r.ks
         mat = r.mat
 
@@ -157,8 +184,13 @@ async function WClusterCore(data, opt = {}) {
     else {
 
         //checkMat, 數值矩陣之單一入口(與WCluster.PCA共用): 各列等長, 各格以isenum判定後以Number轉值(每格只讀一次); 無效即拒, 不改寫使用端之資料
-        mat = checkMat(data)
+        mat = checkMat(rows)
 
+    }
+
+    //checkMaxAbs, e-means之絕對值上限以使用者給的原始格為準, 於PCA之前檢測(usePCA為true、false皆同)
+    if (mode === 'e-means') {
+        checkMaxAbs(mat)
     }
 
     //WPCAMat
@@ -177,10 +209,10 @@ async function WClusterCore(data, opt = {}) {
         })
     })
 
-    //gltdt
+    //gltdt, 使用者原列之同一參照; 取自呼叫當下之rows, 不於await之後再讀data
     let gltdt = map(ginds, (inds) => {
         return map(inds, (ind) => {
-            return data[ind]
+            return rows[ind]
         })
     })
 
