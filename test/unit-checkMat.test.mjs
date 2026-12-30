@@ -5,6 +5,7 @@ import path from 'path'
 import vm from 'vm'
 import { fileURLToPath } from 'url'
 import WCluster from '../src/WCluster.mjs'
+import * as checkMatLib from '../src/WClusterCheckMat.mjs'
 import WClusterMat from '../src/WClusterMat.mjs'
 import { phiBitset } from '../src/phiBitset.mjs'
 import { jaccardBitset } from '../src/jaccardBitset.mjs'
@@ -88,20 +89,8 @@ describe('R-MAT-01: 數值矩陣單一入口(WCluster.cluster之mat路徑) 54格
                         assert.strictEqual(await msgOf(() => WCluster.cluster(data, opt)), want)
                         return
                     }
-                    //oracle: 同一資料轉為數字後之結果(含「數字版亦被第三方PCA拒收」之退化資料: 字串混數字之第2欄為常數, 標準差為0)
-                    let ora = null
-                    let oraMsg = null
-                    try {
-                        ora = await WCluster.cluster(numeric(data), opt)
-                    }
-                    catch (err) {
-                        oraMsg = String(err.message)
-                    }
-                    if (oraMsg !== null) {
-                        assert.ok(usePCA && name === '字串混數字(大小差)', '前提: 僅usePCA為true之常數欄資料於數字版即被PCA拒收')
-                        assert.strictEqual(await msgOf(() => WCluster.cluster(data, opt)), oraMsg, '字串版之拒收訊息同數字版')
-                        return
-                    }
+                    //oracle: 同一資料轉為數字後之結果(字串混數字之第2欄各列皆相同, 不影響分群)
+                    let ora = await WCluster.cluster(numeric(data), opt)
                     let r = await WCluster.cluster(data, opt)
                     assert.deepStrictEqual(r.ginds, ora.ginds, 'ginds')
                     assert.deepStrictEqual(r.gmat, ora.gmat, 'gmat')
@@ -322,7 +311,7 @@ describe('R-MAT-01: 各格與各列之檢測(位置、不回顯值、轉值)', f
         }
     })
 
-    it('K4: length恰為2^32-1(合法之最大陣列長度)時收為長度而往後檢測(列: 第3格拒; 外層: 第3列拒); 2^32起即拒(邊界兩側; mutcheck M006、M018之補案)', async function() {
+    it('K4: length恰為2^32-1(合法之最大陣列長度)時收為長度(列: 取列之共用函數回傳該長度; 外層: 往後檢測而於第3列拒); 2^32起即拒(邊界兩側)', async function() {
         //mkGuard, Proxy: length以len回報; 讀取(get)或探測(has, 如map/forEach/in走訪缺項時只走has而不走get)索引(數字鍵)合計超過maxReads次即拋(防呆: 實作若誤走訪2^32-1個索引, 以明確之失敗取代數十億次迴圈與記憶體耗盡而使整個測試程序中止; 正確之實作至多讀3個索引)
         let mkGuard = (cells, len, maxReads) => {
             let reads = 0
@@ -349,9 +338,9 @@ describe('R-MAT-01: 各格與各列之檢測(位置、不回顯值、轉值)', f
             })
         }
 
-        //列: 2^32-1通過列形狀之檢測(不誤拒), 走到格值檢測而於第3格(j=2, 為undefined)拒; 2^32則於列形狀即拒(BAD_LENS已含, 此處再明列一對)
-        let r = mkGuard([1, 2], 4294967295, 50)
-        assert.strictEqual(await msgOf(() => WCluster.PCA([r, r], { nCompNIPALS: 1 })), 'invalid data[0][2]: must be a valid number')
+        //列: 2^32-1通過列形狀之檢測(不誤拒), 2^32則於列形狀即拒(BAD_LENS已含, 此處再明列一對)
+        //  只測取列之函數而不走到各格: 讀取各格時拋錯者視為無效格, 上列防呆之拋錯亦然, 實作若漏拒無效格即無法中止(走訪42億格而記憶體耗盡)
+        assert.strictEqual(checkMatLib.rowOf([mkGuard([1, 2], 4294967295, 50)], 0, null, 'data').len, 4294967295)
         let r2 = mkGuard([1, 2], 4294967296, 50)
         assert.strictEqual(await msgOf(() => WCluster.PCA([r2, r2], { nCompNIPALS: 1 })), 'invalid data[0]: must be an array')
 
@@ -737,10 +726,12 @@ describe('裁示3: phiBitset以wsemi isArrOrTypedArr判定列(取代自寫之isA
         assert.throws(() => phiBitset([p.proxy]), { message: 'invalid rows[0]: must be an array' })
     })
 
-    it('原始碼不再自寫isArrLike, 改匯入wsemi isArrOrTypedArr', function() {
-        let src = fs.readFileSync(path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'src', 'phiBitset.mjs'), 'utf8')
+    it('原始碼不再自寫isArrLike, 改用共用之rowOf(其以wsemi isArrOrTypedArr判定)', function() {
+        let srcOf = (f) => fs.readFileSync(path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'src', f), 'utf8')
+        let src = srcOf('phiBitset.mjs')
         assert.ok(!/\bisArrLike\b/.test(src.replace(/\/\/.*$/gm, '')), '不得有isArrLike(註解除外)')
-        assert.ok(/import isArrOrTypedArr from 'wsemi\/src\/isArrOrTypedArr\.mjs'/.test(src))
+        assert.ok(/import \{[^}]*\browOf\b[^}]*\} from '\.\/WClusterCheckMat\.mjs'/.test(src))
+        assert.ok(/import isArrOrTypedArr from 'wsemi\/src\/isArrOrTypedArr\.mjs'/.test(srcOf('WClusterCheckMat.mjs')))
     })
 
 })

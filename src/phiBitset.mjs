@@ -16,13 +16,13 @@
 //   1) 某列全為 0 或全為 1(變異為 0)時相關無定義: phi 記為 0(視為不相關), 距離為 1 —— 兩列相同亦然(同一列與自身之距離由使用端以索引判定, claraMedoids、pamMedoids 之對角恆為 0)。
 //   2) phi 之算式之各項皆為整數: N·n11 − n1·n2 於 N ≤ 2^26 時恰為整數; 分母之乘積大於 2^53 時有捨入, 結果夾於 [−1, 1](距離夾於 [0, 2])。
 //      同因, 位數約 2 萬以上時, 內容相同之兩列之距離可能為 1.1e-16 而非恰 0(位數以下者恰為 0)。
-//   3) 位元之判定同 jaccardBitset: 元素須為 0 或 1(數字或數字字串, 以 wsemi isenum 判定、Number 轉值), 其餘(布林、null、NaN、2、0.5、'x')拋錯, 訊息只帶位置不帶輸入值。
+//   3) 位元之判定同 jaccardBitset: 元素須為 0 或 1(數字或數字字串, 以 wsemi isenum 判定、Number 轉值), 其餘(布林、null、NaN、2、0.5、'x')拋錯, 訊息只帶位置不帶輸入值;
+//      rows 與各列之 length、各列、各元素皆只讀一次, 讀取時拋錯者視同不符, 不外露讀取所拋之訊息(與 jaccardBitset 共用 WClusterCheckMat.mjs 之 arrLenOf、rowOf、numAt)。
 //   4) data 為本函數內部使用之同一份打包列(不另複製), 供作 WCluster.cluster 之 data 與 funDist 之引數, 使用端不應改動: funDistIndex 用預先算好之各列 1 之位數, 改動 data 後 funDist 與 funDistIndex 之結果皆不保證(兩者亦可能不同)。
 
 
-import isenum from 'wsemi/src/isenum.mjs'
 import iseint from 'wsemi/src/iseint.mjs'
-import isArrOrTypedArr from 'wsemi/src/isArrOrTypedArr.mjs'
+import { arrLenOf, rowOf, numAt } from './WClusterCheckMat.mjs'
 import { popcount32 } from './jaccardBitset.mjs'
 
 
@@ -57,29 +57,20 @@ function phiOfCounts(N, n11, n1, n2) {
  *
  */
 function phiBitset(rows) {
-    if (!Array.isArray(rows)) {
+    let n = arrLenOf(rows)
+    if (n < 0) {
         throw new Error('invalid rows: must be an array')
     }
-    let n = rows.length
     let N = 0
     let data = new Array(n)
     let pop = new Int32Array(n)
     for (let r = 0; r < n; r++) {
-        let v = rows[r]
-        if (!isArrOrTypedArr(v)) {
-            throw new Error(`invalid rows[${r}]: must be an array`)
-        }
-        if (r === 0) {
-            N = v.length
-        }
-        else if (v.length !== N) {
-            throw new Error(`invalid rows[${r}]: must have the same length as rows[0]`)
-        }
+        let { row, len } = rowOf(rows, r, r === 0 ? null : N, 'rows')
+        N = len
         let w = new Array(Math.ceil(N / 32)).fill(0)
         let c = 0
         for (let i = 0; i < N; i++) {
-            let x = v[i]
-            let b = isenum(x) ? Number(x) : NaN
+            let b = numAt(row, i)
             if (b !== 0 && b !== 1) {
                 throw new Error(`invalid rows[${r}][${i}]: must be 0 or 1`)
             }

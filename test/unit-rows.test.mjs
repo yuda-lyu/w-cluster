@@ -292,3 +292,36 @@ describe('僅1列之資料: 須明給kNumber為1(預設2不因列數而改)', fu
     })
 
 })
+
+
+describe('simple後端之kNumber須小於列數', function() {
+    //README: useMethod: 'simple' needs a kNumber smaller than the number of rows; otherwise the promise is rejected with ...
+    let msg = `invalid opt.kNumber: must be less than the number of data rows when opt.useMethod is 'simple'`
+    let data = [[0, 0], [1, 0], [10, 10], [11, 10]]
+
+    it('等於列數(含僅1列、數字字串、usePCA真假): 以Error拒收而非第三方套件之字串', async function() {
+        for (let [rows, kNumber] of [[data, 4], [data, '4'], [[[1, 2]], 1]]) {
+            for (let usePCA of [true, false]) {
+                let err = null
+                try {
+                    await WCluster.cluster(rows, { mode: 'k-medoids', useMethod: 'simple', kNumber, usePCA })
+                }
+                catch (e) {
+                    err = e
+                }
+                assert.ok(err instanceof Error, `${rows.length}列 ${usePCA}`)
+                assert.strictEqual(err.message, msg, `${rows.length}列 ${usePCA}`)
+            }
+        }
+    })
+
+    it('少1群即收; fasterPAM與其他mode於等於列數時照收, 不受useMethod影響', async function() {
+        let r = await WCluster.cluster(data, { mode: 'k-medoids', useMethod: 'simple', kNumber: 3, usePCA: false })
+        assert.strictEqual(r.ginds.length, 3)
+        for (let opt of [{ mode: 'k-medoids', useMethod: 'fasterPAM' }, { mode: 'k-means', useMethod: 'simple' }, { mode: 'e-means', useMethod: 'simple' }]) {
+            let r = await WCluster.cluster(data, { ...opt, kNumber: 4, usePCA: false, seed: 1 })
+            assert.deepStrictEqual(r.ginds.flat().sort((a, b) => a - b), [0, 1, 2, 3], opt.mode)
+        }
+    })
+
+})

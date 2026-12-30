@@ -226,6 +226,15 @@ describe(`jaccardBitset: 位元之判定(K4、K5、N2)`, function() {
         assert.strict.deepStrictEqual(jaccardBitset([]).data, [])
     })
 
+    it(`打包後之word數為位元數除以32進位: 0位元為空陣列, 32位元恰1個, 33位元2個`, function() {
+        for (let [len, n] of [[0, 0], [1, 1], [31, 1], [32, 1], [33, 2], [64, 2], [65, 3]]) {
+            let v = new Array(len).fill(1)
+            assert.strict.strictEqual(packBits(v).length, n, `${len}`)
+            assert.strict.strictEqual(jaccardBitset([v]).data[0].length, n, `${len}`)
+            assert.strict.strictEqual(phiBitset([v]).data[0].length, n, `${len}`)
+        }
+    })
+
 })
 
 

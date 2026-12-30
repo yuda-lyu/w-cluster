@@ -1,5 +1,4 @@
 import isenum from 'wsemi/src/isenum.mjs'
-import isarr from 'wsemi/src/isarr.mjs'
 import isArrOrTypedArr from 'wsemi/src/isArrOrTypedArr.mjs'
 
 
@@ -13,24 +12,73 @@ function isArrLen(v) {
 }
 
 
+//lenOf, 讀取v之length(只讀一次): 非合法之陣列長度(Proxy等可回報字串或非整數之length, 使配置與走訪失準而略過格值檢測)或讀取拋錯者為-1
+function lenOf(v) {
+    try {
+        let n = v.length
+        return isArrLen(n) ? n : -1
+    }
+    catch (err) {
+        return -1
+    }
+}
+
+
+//arrLenOf, 須為陣列之外層輸入(cluster、PCA之data, jaccardBitset、phiBitset之rows)之長度, 非陣列者為-1(各入口自行組拒收訊息)
+//  以Array.isArray判定, 不看Symbol.toStringTag: 自設標籤之真陣列照收, 仿冒標籤之物件拒收; 判定時拋錯者(已撤銷之Proxy)同為-1
+function arrLenOf(v) {
+    try {
+        return Array.isArray(v) ? lenOf(v) : -1
+    }
+    catch (err) {
+        return -1
+    }
+}
+
+
+//rowOf, 取rows之第i列與其長度(列與其length各只讀一次): 須為陣列或型別陣列且length合法, d非null時長度另須為d; 不合或讀取拋錯者以固定訊息拒收(只帶位置, name為該輸入之參數名)
+function rowOf(rows, i, d, name) {
+    let row = null
+    let len = -1
+    try {
+        row = rows[i]
+        len = isArrOrTypedArr(row) ? lenOf(row) : -1
+    }
+    catch (err) {} //讀取拋錯者len仍為-1, 於下拒收
+    if (len < 0) {
+        throw new Error(`invalid ${name}[${i}]: must be an array`)
+    }
+    if (d !== null && len !== d) {
+        throw new Error(`invalid ${name}[${i}]: must have the same length as ${name}[0]`)
+    }
+    return { row, len }
+}
+
+
+//numAt, 取row之第k格(陣列之索引或物件之鍵; 只讀一次)並轉值: 以wsemi isenum判定, 有效者以Number轉值(K4), 無效或讀取拋錯者為NaN(各入口自行組拒收訊息)
+function numAt(row, k) {
+    try {
+        let v = row[k]
+        return isenum(v) ? Number(v) : NaN
+    }
+    catch (err) {
+        return NaN
+    }
+}
+
+
 /**
  * 取外層data之列數: 須為陣列且至少1列, 否則拋 data is not eff. array(WCluster.cluster與WCluster.PCA共用)
  *
  * 不用wsemi isearr: 其對僅1個元素之陣列另以該元素是否為空值判定, 使單列之[[]]、[null]、[NaN]等在此即被拒, 得不到該列、該格之位置訊息;
- * length只讀一次, 須為合法之陣列長度(Proxy等可回報字串或非整數之length, 使配置與走訪失準而略過格值檢測), 讀取拋錯者同拒。
+ * 判定與length之讀取見arrLenOf。
  *
  * @param {Array} data 輸入數據陣列
  * @returns {Number} 回傳列數(1以上之整數)
  */
 function rowCountOf(data) {
-    let n = 0
-    if (isarr(data)) {
-        try {
-            n = data.length
-        }
-        catch (err) {} //讀取拋錯者n仍為0, 於下拒收
-    }
-    if (!isArrLen(n) || n < 1) {
+    let n = arrLenOf(data)
+    if (n < 1) {
         throw new Error('data is not eff. array')
     }
     return n
@@ -49,6 +97,7 @@ function rowCountOf(data) {
  *      通過後以Number轉值使用(K4: 檢測之值即使用之值), 每格只讀一次;
  *   4. 任一不符即拋錯, 訊息只帶位置不帶輸入值: invalid data[i]: must be an array、invalid data[0]: must be a non-empty array、
  *      invalid data[i]: must have the same length as data[0]、invalid data[i][j]: must be a valid number; 僅1列之data亦同(如[[]]、[null]、[NaN]);
+ *      讀取列、列之length或各格時拋錯者視同不符, 不外露讀取所拋之訊息;
  *   5. 回傳新陣列(各列為新的一般陣列, 各格為數字), 不改寫使用端之資料(使用端之列與其各格維持原樣)。
  *
  * 不含e-means另有之絕對值上限(1e100, 見WClusterUtil checkMaxAbs), 該上限由WClusterCore於PCA之前對本函數之回傳另行檢測。
@@ -59,27 +108,15 @@ function rowCountOf(data) {
 function checkMat(data) {
     let n = rowCountOf(data)
 
-    //先驗各列之形狀(各格尚未讀取), 每列只取一次; 各列之length亦只讀一次, 須為合法之陣列長度(同rowCountOf)
+    //先驗各列之形狀(各格尚未讀取), 每列與其length各只讀一次
     let rows = new Array(n)
-    let d = 0
+    let d = null
     for (let i = 0; i < n; i++) {
-        let row = data[i]
-        if (!isArrOrTypedArr(row)) {
-            throw new Error(`invalid data[${i}]: must be an array`)
+        let { row, len } = rowOf(data, i, d, 'data')
+        if (len === 0) { //其後各列之長度同首列, 故只於首列成立
+            throw new Error('invalid data[0]: must be a non-empty array')
         }
-        let len = row.length
-        if (!isArrLen(len)) {
-            throw new Error(`invalid data[${i}]: must be an array`)
-        }
-        if (i === 0) {
-            if (len === 0) {
-                throw new Error('invalid data[0]: must be a non-empty array')
-            }
-            d = len
-        }
-        else if (len !== d) {
-            throw new Error(`invalid data[${i}]: must have the same length as data[0]`)
-        }
+        d = len
         rows[i] = row
     }
 
@@ -89,11 +126,11 @@ function checkMat(data) {
         let row = rows[i]
         let r = new Array(d)
         for (let j = 0; j < d; j++) {
-            let v = row[j]
-            if (!isenum(v)) {
+            let v = numAt(row, j)
+            if (Number.isNaN(v)) {
                 throw new Error(`invalid data[${i}][${j}]: must be a valid number`)
             }
-            r[j] = Number(v)
+            r[j] = v
         }
         mat[i] = r
     }
@@ -102,5 +139,5 @@ function checkMat(data) {
 }
 
 
-export { rowCountOf }
+export { rowCountOf, arrLenOf, lenOf, rowOf, numAt }
 export default checkMat

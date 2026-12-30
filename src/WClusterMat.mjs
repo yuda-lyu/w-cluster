@@ -11,7 +11,7 @@ import { fasterpam, first_k } from './k-medoids/index.mjs'
 import { emeans } from './WEmeans.mjs'
 import { newStats, centroidNorms, assignNearest } from './WClusterNearest.mjs'
 import { flattenMat, centerColumns } from './WClusterUtil.mjs'
-import { checkDist } from './pamMedoids.mjs'
+import { checkDist, MSG_SUM } from './pamMedoids.mjs'
 
 
 function euclidean(a, b) {
@@ -25,21 +25,38 @@ function euclidean(a, b) {
 }
 
 
+//eachPairDist, 依序走訪各列對(i < j)各一次, 以cb(d, i, j)交出其距離, 並檢查全部距離之總和為有限數(兩種k-medoids後端共用)
+//  使用者之funDist之回傳值須經checkDist檢測(與pamMedoids、claraMedoids同一判準與訊息); 未給者為內建之歐氏距離
+//  總和溢位(含任一內建距離為Infinity)者拒收: 後端比較候選中心所用之差將為NaN, 比較恆不成立而換入較差之中心, 靜默分錯群
+//  只查i < j之總和即足夠: 後端之各累加量, 其各項皆為相異列對之距離, 不大於此總和
+function eachPairDist(data, funDist, cb) {
+    let n = data.length
+    let isCustom = isfun(funDist)
+    let sum = 0
+    for (let i = 0; i < n; i++) {
+        for (let j = i + 1; j < n; j++) {
+            let d = isCustom ? checkDist(funDist(data[i], data[j]), i, j) : euclidean(data[i], data[j])
+            sum += d
+            cb(d, i, j)
+        }
+    }
+    if (!Number.isFinite(sum)) {
+        throw new Error(isCustom ? MSG_SUM : 'invalid data: must give distances whose sum is finite')
+    }
+}
+
+
 function kMedoidsFasterPAM(data, kNumber, funDist) {
     //fasterPAM後端, 先以funDist(或預設歐氏)建一次 n×n 距離矩陣(每對只算一次), 再跑fasterpam, 把結果轉回各群原始index
 
     let n = data.length
-    let isCustom = isfun(funDist)
 
-    //建 n×n 對稱距離矩陣; 使用者之funDist之回傳值須經checkDist檢測(與pamMedoids、claraMedoids同一判準與訊息), 內建之歐氏距離不檢
+    //建 n×n 對稱距離矩陣
     let D = Array.from({ length: n }, () => new Float64Array(n))
-    for (let i = 0; i < n; i++) {
-        for (let j = i + 1; j < n; j++) {
-            let d = isCustom ? checkDist(funDist(data[i], data[j]), i, j) : euclidean(data[i], data[j])
-            D[i][j] = d
-            D[j][i] = d
-        }
-    }
+    eachPairDist(data, funDist, (d, i, j) => {
+        D[i][j] = d
+        D[j][i] = d
+    })
 
     //fasterpam: med為初始medoid(取前kNumber個, 就地更新), 回傳assi=各點所屬medoid slot
     let med = first_k(kNumber)
@@ -66,6 +83,9 @@ function kMedoidsSimple(data, kNumber, funDist) {
     each(data, (v, k) => {
         kp.set(v, k)
     })
+
+    //check, 距離之總和(該套件自行呼叫距離函數而不檢查, 故先走訪一次)
+    eachPairDist(data, funDist, () => {})
 
     //dist, 使用者之funDist之回傳值於每次呼叫時經checkDist檢測(該套件亦會以同一列呼叫, 其值同樣被使用故一併檢測); 未給時照傳null, 由該套件採用其歐氏距離
     let dist = funDist
@@ -145,7 +165,7 @@ async function kEmeans(data, kNumber, opt = {}) {
     //置中: 距離以 |c|^2 - 2x·c 比較, 偏移量遠大於分散度時會抵銷有效位數(平移不改變點間距離, 故不影響分群定義)
     centerColumns(X, n, d)
 
-    //kNumber已由WClusterCore以嚴格讀取檢測為1至n之整數並轉為數值(給了而無效即拒), 未給時為預設2, 資料僅1列時以n為上限
+    //kNumber已由WClusterCore以嚴格讀取檢測為1至n之整數並轉為數值(給了而無效即拒), 未給時為預設2, 資料僅1列時以n為上限(僅本mode; k-means、k-medoids須明給1)
     let k = Math.min(kNumber, n)
 
     //seed已由WClusterCore以嚴格讀取檢測為安全整數並轉為數值, 未給時為null(隨機初始化)
@@ -200,7 +220,7 @@ async function kEmeans(data, kNumber, opt = {}) {
 // @param {String} [opt.batchLaw='auto'] 輸入e-means之批次律字串，可為'auto'、'throughput'、'quality'，僅於mode為'e-means'時生效，預設'auto'
 // @param {Number} [opt.unusedThreshold] 輸入e-means之群復活門檻，0為不復活，僅於mode為'e-means'時生效，未給時維度不大於2為0、否則為0.1
 // @param {Function} [opt.funDist] 輸入自訂距離函數，函數接收兩數據陣列(t1,t2)並回傳兩者距離數值，僅於mode為'k-medoids'時生效，未提供時底層採用歐氏(euclidean)距離
-// @param {String} [opt.useMethod='fasterPAM'] 輸入k-medoids分群後端字串，僅於mode為'k-medoids'時生效，'simple'為npm套件'k-medoids'(樸素PAM)，'fasterPAM'為內建./src/k-medoids之矩陣式FasterPAM(大數據較快)，預設'fasterPAM'
+// @param {String} [opt.useMethod='fasterPAM'] 輸入k-medoids分群後端字串，僅於mode為'k-medoids'時生效，'simple'為npm套件'k-medoids'(樸素PAM)，'fasterPAM'為內建./src/k-medoids之矩陣式FasterPAM(大數據較快)，預設'fasterPAM'；兩者皆走訪全部列對(時間隨列數之平方成長)，'fasterPAM'另存n×n之距離矩陣(8·n²位元組)
 // @param {String} [opt.init='random'] 輸入e-means之初始化方式字串，可為'random'(論文作法，不放回隨機取k列)或'k-means++'(貪婪k-means++，群大時多花約2+ln k個走訪之距離計算，分離型混合資料較不易落入局部解)，其餘值視為未給，僅於mode為'e-means'時生效，預設'random'
 // @param {Number} [opt.seed] 輸入k-means隨機初始化種子整數，僅於mode為'k-means'或'e-means'時生效，給定則分群結果可重現，未提供時為隨機初始化
 // @return {Array} 回傳分群後各群所屬items的指標陣列

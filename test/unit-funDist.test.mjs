@@ -82,6 +82,28 @@ describe('cluster之funDist: 回傳值須為非負之有限數', function() {
         assert.equal(await msgOf(() => WCluster.cluster(DATA(), { kNumber: 2, usePCA: false, funDist: (a, b) => (a[0] === 0.7 && b[0] === 50.6 ? NaN : 1) })), MSG(2, 5))
     })
 
+    it('僅反向(後列對前列)之距離無效: simple兩個方向皆呼叫, 每次之回傳值皆檢測; fasterPAM只呼叫前列對後列', async function() {
+        let data = DATA()
+        let idx = (r) => data.findIndex((v) => v[0] === r[0])
+        let calls = { fasterPAM: 0, simple: 0 }
+        for (let useMethod of METHODS) {
+            let funDist = (a, b) => {
+                let back = idx(a) > idx(b)
+                calls[useMethod] += back ? 1 : 0
+                return back ? NaN : euclid(a, b)
+            }
+            let m = await msgOf(() => WCluster.cluster(data, { kNumber: 2, usePCA: false, useMethod, funDist }))
+            if (useMethod === 'simple') {
+                let r = RE_MSG.exec(String(m))
+                assert.ok(r !== null && Number(r[1]) > Number(r[2]), String(m))
+            }
+            else {
+                assert.equal(m, null)
+            }
+        }
+        assert.deepEqual(calls, { fasterPAM: 0, simple: 1 })
+    })
+
     it('有效值(0、極小值、極大之有限值)照常使用; 回傳有效距離時結果與檢測前之定義相同', async function() {
         assert.equal(checkDist(0, 0, 1), 0)
         assert.equal(checkDist(5e-324, 0, 1), 5e-324)
@@ -120,10 +142,64 @@ describe('cluster之funDist: 回傳值須為非負之有限數', function() {
         }
     })
 
-    it('未給funDist之內建歐氏距離不在此限: 平方溢位之資料照舊完成分群', async function() {
+    it('funDist之值皆有限而總和溢位: 兩種後端皆拒收固定訊息(原靜默換入較差之中心)', async function() {
+        let xs = [[0], [1], [2], [3], [4], [100], [101]]
         for (let useMethod of METHODS) {
-            let r = await WCluster.cluster([[1e200, 0], [-1e200, 0], [1, 0]], { kNumber: 2, usePCA: false, useMethod })
-            assert.equal(r.ginds.flat().length, 3, useMethod)
+            for (let u of [1e308 / 101, 1e306]) { //單一距離至多1e308, 21對之總和溢位
+                let m = await msgOf(() => WCluster.cluster(xs, { kNumber: 2, usePCA: false, useMethod, funDist: (a, b) => Math.abs(a[0] - b[0]) * u }))
+                assert.equal(m, 'invalid funDist: must return distances whose sum is finite', `${useMethod} ${u}`)
+            }
+        }
+        assert.equal(pam.MSG_SUM, 'invalid funDist: must return distances whose sum is finite')
+    })
+
+    it('單一距離無效先於總和之檢查: 仍為帶索引之訊息', async function() {
+        for (let useMethod of METHODS) {
+            let m = await msgOf(() => WCluster.cluster([[0], [1], [2]], { kNumber: 1, usePCA: false, useMethod, funDist: (a, b) => (a[0] + b[0] === 3 ? Infinity : 1.7e308) }))
+            assert.equal(m, MSG(1, 2), useMethod)
+        }
+    })
+
+    it('總和有限之極大距離照常分群: 與同一組距離乘上2^-500者之結果相同(乘2之冪不改變大小次序), 兩種後端', async function() {
+        let a = 7
+        let rnd = () => {
+            a = (a * 48271) % 2147483647
+            return a / 2147483647
+        }
+        let cnt = 0
+        for (let t = 0; t < 300; t++) {
+            let n = 3 + (t % 8)
+            let D = Array.from({ length: n }, () => new Array(n).fill(0))
+            let s = 0
+            for (let i = 0; i < n; i++) {
+                for (let j = i + 1; j < n; j++) {
+                    D[i][j] = D[j][i] = Math.round(rnd() * 1000) + 1
+                    s += D[i][j]
+                }
+            }
+            let u = 2 ** Math.floor(Math.log2(Number.MAX_VALUE / s)) //總和介於最大值之一半與最大值之間
+            assert.ok(Number.isFinite(s * u) && s * u > Number.MAX_VALUE / 2)
+            let xs = D.map((_, i) => [i])
+            for (let useMethod of METHODS) {
+                for (let kNumber = 1; kNumber < n; kNumber += 2) {
+                    let big = await WCluster.cluster(xs, { kNumber, usePCA: false, useMethod, funDist: (p, q) => D[p[0]][q[0]] * u })
+                    let small = await WCluster.cluster(xs, { kNumber, usePCA: false, useMethod, funDist: (p, q) => D[p[0]][q[0]] * u * 2 ** -500 })
+                    assert.deepEqual(big.ginds, small.ginds, `${t} ${useMethod} ${kNumber}`)
+                    cnt += 1
+                }
+            }
+        }
+        assert.ok(cnt > 1000)
+    })
+
+    it('未給funDist而內建歐氏距離溢位: 兩種後端皆拒收固定訊息(原靜默分錯群), 不含輸入值; 未溢位者照常', async function() {
+        for (let useMethod of METHODS) {
+            for (let v of [1e155, 1e200, 1e308]) {
+                let m = await msgOf(() => WCluster.cluster([[v, 0], [-v, 0], [1, 0]], { kNumber: 2, usePCA: false, useMethod }))
+                assert.equal(m, 'invalid data: must give distances whose sum is finite', `${useMethod} ${v}`)
+            }
+            let r = await WCluster.cluster([[1e150, 0], [-1e150, 0], [1.1e150, 0]], { kNumber: 2, usePCA: false, useMethod })
+            assert.deepEqual(r.ginds.map((g) => g.slice().sort()).sort(), [[0, 2], [1]], useMethod)
         }
     })
 

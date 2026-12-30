@@ -18,31 +18,22 @@
 //      轉換後之值才使用, 故 '0' 為 0 位元、不再因為是非空字串而被當成 1)。布林(true/false 不當 1/0)、null、undefined、NaN、其他數值(2、0.5)與
 //      非數字字串('x'、'')一律拋錯, 訊息只帶位置不帶輸入值(如 invalid rows[0][2]: must be 0 or 1)。
 //   5) 列之形狀(同 phiBitset): rows 非陣列拋 invalid rows: must be an array; 某列非陣列或型別陣列(如字串、null)拋 invalid rows[i]: must be an array;
-//      列長與首列不同拋 invalid rows[i]: must have the same length as rows[0]。packBits(v) 只收單一列, 不檢測列之型別。
+//      列長與首列不同拋 invalid rows[i]: must have the same length as rows[0]。packBits(v) 只收單一列, 不檢測列之型別, 其 length 非合法之陣列長度者拋 invalid v: must be an array。
+//   6) rows 與各列之 length、各列、各元素皆只讀一次; 讀取時拋錯者視同不符(同上列各訊息), 不外露讀取所拋之訊息。
 
 
-import isenum from 'wsemi/src/isenum.mjs'
-import isarr from 'wsemi/src/isarr.mjs'
-import isArrOrTypedArr from 'wsemi/src/isArrOrTypedArr.mjs'
+import { arrLenOf, lenOf, rowOf, numAt } from './WClusterCheckMat.mjs'
 
 
-//取單一元素之位元候選值(K4: 檢測之值即使用之值): 須經 isenum 判定為有效數字後以 Number 轉值, 非有效數字回 NaN。
-//  是否為有效位元(只有 0、1)由 packRow 判定, 其餘(含布林、null、2、0.5、NaN)皆無效。
-//  不另設 number 之 0、1 快路徑: 實測(2000 列 x 2000 欄 = 4M 元素)每趟 isenum 路徑 29.7 ms 對快路徑 29.4 ms(改前 22.1 ms),無差別。
-function toBit(x) {
-    return isenum(x) ? Number(x) : NaN
-}
-
-
-//把單一 0/1 陣列打包成 plain Array(每元素為一個 32-bit word), ri 為該列於 rows 之索引(僅供錯誤訊息; 未給時訊息以 v 稱呼該列)。
+//把單一 0/1 列(長度 len, 已檢測)打包成 plain Array(每元素為一個 32-bit word), ri 為該列於 rows 之索引(僅供錯誤訊息; null 時訊息以 v 稱呼該列)。
+//  元素經 numAt 以 isenum 判定、Number 轉值(K4: 檢測之值即使用之值), 非 0、1 者(含布林、null、2、0.5)皆無效。
 //  用 plain Array(非 Uint32Array), 因 WCluster.cluster 之各列只收真正之 Array, 不收型別陣列。
-function packRow(v, ri) {
-    let nw = Math.ceil(v.length / 32)
-    let w = new Array(nw).fill(0)
-    for (let i = 0; i < v.length; i++) {
-        let b = toBit(v[i])
+function packRow(v, len, ri) {
+    let w = new Array(Math.ceil(len / 32)).fill(0)
+    for (let i = 0; i < len; i++) {
+        let b = numAt(v, i)
         if (b !== 0 && b !== 1) {
-            throw new Error(`invalid ${ri === undefined ? 'v' : `rows[${ri}]`}[${i}]: must be 0 or 1`)
+            throw new Error(`invalid ${ri === null ? 'v' : `rows[${ri}]`}[${i}]: must be 0 or 1`)
         }
         if (b === 1) {
             w[i >> 5] |= (1 << (i & 31))
@@ -54,7 +45,11 @@ function packRow(v, ri) {
 
 //把單一 0/1 陣列打包成 plain Array(每元素為一個 32-bit word); 元素須為 0 或 1(見注意 4)。
 function packBits(v) {
-    return packRow(v)
+    let len = lenOf(v)
+    if (len < 0) {
+        throw new Error('invalid v: must be an array')
+    }
+    return packRow(v, len, null)
 }
 
 
@@ -83,24 +78,16 @@ function jaccardBits(wa, wb) {
 //便利函數: 輸入 0/1 列陣列, 回傳 { data:打包後列陣列, funDist:jaccardBits }, 直接餵 WCluster.cluster。
 //  rows 須為陣列(可為空陣列), 各列須為陣列或型別陣列且等長, 各列之元素須為 0 或 1(數字或數字字串), 否則拋錯(見注意 4、5); 逐列檢測, 先遇到者先拋。
 function jaccardBitset(rows) {
-    if (!isarr(rows)) {
+    let n = arrLenOf(rows)
+    if (n < 0) {
         throw new Error('invalid rows: must be an array')
     }
-    let n = rows.length
-    let N = 0
+    let N = null
     let data = new Array(n)
     for (let r = 0; r < n; r++) {
-        let v = rows[r]
-        if (!isArrOrTypedArr(v)) {
-            throw new Error(`invalid rows[${r}]: must be an array`)
-        }
-        if (r === 0) {
-            N = v.length
-        }
-        else if (v.length !== N) {
-            throw new Error(`invalid rows[${r}]: must have the same length as rows[0]`)
-        }
-        data[r] = packRow(v, r)
+        let { row, len } = rowOf(rows, r, N, 'rows')
+        N = len
+        data[r] = packRow(row, len, r)
     }
     return { data, funDist: jaccardBits }
 }

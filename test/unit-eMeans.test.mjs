@@ -124,6 +124,24 @@ describe('e-means: 縮放律與排程(論文式5~7、參考實作base.py)', func
         assert.deepStrictEqual(epochRows(1000, 0.5), [500])
         assert.deepStrictEqual(epochRows(10, 1.25), [2, 10]) //2.5捨入至偶數2
         assert.deepStrictEqual(epochRows(10, 1.35), [4, 10]) //3.5捨入至偶數4
+        assert.deepStrictEqual(epochRows(10, 1.001), [10]) //小數部分捨入為0而另有完整走訪者不另加
+    })
+
+    it('nEpochs極小而走訪列數捨入為0者: 至少走訪1列, 故至少更新1次(與參考實作之唯一差異; 0次更新時結果只為隨機初始中心之指派)', function() {
+        assert.deepStrictEqual(epochRows(10, 0.05), [1]) //0.5捨入至偶數0, 改為1
+        assert.deepStrictEqual(epochRows(10, 0.06), [1]) //0.6捨入為1, 同參考實作
+        assert.deepStrictEqual(epochRows(10, 0.25), [2]) //2.5捨入至偶數2, 同參考實作
+        assert.deepStrictEqual(epochRows(10, 1e-300), [1])
+        assert.deepStrictEqual(epochRows(1, 0.4), [1])
+        for (let nEpochs of [0.001, 1e-300]) {
+            let r = resolveRecipe(100, 2, 3, { nEpochs })
+            assert.deepStrictEqual(r.epochRows, [1])
+            assert.strictEqual(r.totalSteps, 1)
+        }
+        let X = Float64Array.from({ length: 40 }, (_, i) => (i < 20 ? i % 2 : 50 + i % 2))
+        let r = emeans(X, 20, 2, 2, { nEpochs: 1e-6, seed: 3 })
+        assert.strictEqual(r.recipe.totalSteps, 1)
+        assert.strictEqual(r.labels.length, 20)
     })
 
     it('stepLaw 依式6與表2係數, 結果夾於[1e-4,1](獨立算式: 0.8244*k^-0.4617*B^0.9003*n^-0.4498*T^-0.1057)', function() {

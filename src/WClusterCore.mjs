@@ -1,12 +1,9 @@
 import map from 'lodash-es/map.js'
-import isbol from 'wsemi/src/isbol.mjs'
-import isenum from 'wsemi/src/isenum.mjs'
-import isfun from 'wsemi/src/isfun.mjs'
 import isarr from 'wsemi/src/isarr.mjs'
 import isobj from 'wsemi/src/isobj.mjs'
 import iseobj from 'wsemi/src/iseobj.mjs'
 import getOptReader from 'wsemi/src/getOptReader.mjs'
-import checkMat, { rowCountOf } from './WClusterCheckMat.mjs'
+import checkMat, { rowCountOf, numAt } from './WClusterCheckMat.mjs'
 import WPCAMat from './WPCAMat.mjs'
 import WClusterMat from './WClusterMat.mjs'
 import { checkMaxAbs } from './WClusterUtil.mjs'
@@ -14,6 +11,10 @@ import { checkMaxAbs } from './WClusterUtil.mjs'
 
 //可用之分群方法(mode為嚴格鍵, 給了而不在此白名單即拒; WClusterMat只收已檢測之值, 不再重複白名單)
 const MODES = ['k-medoids', 'k-means', 'e-means']
+
+
+//USE_METHODS, k-medoids之後端(useMethod為一般執行參數, 給了而不在此列即取預設)
+const USE_METHODS = ['fasterPAM', 'simple']
 
 
 //COMMON_KEYS, 各mode共同之鍵: 交getOptReader預讀, 使其先於debug、funLog讀取(規格V11)
@@ -48,7 +49,11 @@ function takeRows(data, n) {
     let rows = []
     let type = ''
     for (let i = 0; i < n; i++) {
-        let row = data[i]
+        let row = null
+        try {
+            row = data[i]
+        }
+        catch (err) {} //讀取拋錯者為null, 於下以種類不符拒收(不外露讀取所拋之訊息)
         let t = rowTypeOf(row)
         if (t === '' || (i > 0 && t !== type)) {
             type = ''
@@ -61,6 +66,28 @@ function takeRows(data, n) {
 }
 
 
+//keysOf, 物件之自有可列舉字串鍵, 讀取拋錯者為無鍵
+function keysOf(o) {
+    try {
+        return Object.keys(o)
+    }
+    catch (err) {
+        return []
+    }
+}
+
+
+//hasKey, k是否為物件之自有可列舉鍵, 讀取拋錯者為否
+function hasKey(o, k) {
+    try {
+        return Object.prototype.propertyIsEnumerable.call(o, k)
+    }
+    catch (err) {
+        return false
+    }
+}
+
+
 //getEffMat, 由物件陣列(ltdt, 各列已為物件, 可為空物件)取有效欄位與其數據(規格K4、N1、N2)
 //  有效欄位: 每一列皆有該欄(自有可列舉字串鍵)且其值皆為有效數字(wsemi isenum: 有限數字, 或去頭尾空白後為十進位寫法之數字字串, 轉換後為有限數且未下溢);
 //    任一列缺該欄、或該欄任一列之值不是有效數字(null、undefined、布林、NaN、±Infinity、'0x10'、'Infinity'、標記字串如'-'等)者整欄略過, 與該列為第幾列無關;
@@ -68,26 +95,22 @@ function takeRows(data, n) {
 //  欄序: 依首列之Object.keys(僅首列有之欄才可能各列皆有; 整數形式之鍵依JavaScript物件規則先遞增排列); 'length'視為一般欄名
 //    (不用lodash each/values: 其對含數字length鍵之物件當類陣列走訪, 取不到或取錯欄)
 //  每格只讀一次, 檢測通過後以Number轉值使用(K4, 檢測之值即使用之值): 數字字串轉為數字, 有限數字原值不變(含-0)
+//  取鍵、查鍵或讀值時拋錯者(存取器、Proxy)視同該列無此欄, 不外露讀取所拋之訊息
 //  無任何有效欄位時拋錯(不靜默以空向量分群)
 function getEffMat(ltdt) {
     let n = ltdt.length
     let ks = []
     let cols = []
-    for (let k of Object.keys(ltdt[0])) {
+    for (let k of keysOf(ltdt[0])) {
         let col = new Array(n)
         let eff = true
         for (let i = 0; i < n; i++) {
-            let dt = ltdt[i]
-            if (!Object.prototype.propertyIsEnumerable.call(dt, k)) {
+            let v = hasKey(ltdt[i], k) ? numAt(ltdt[i], k) : NaN
+            if (Number.isNaN(v)) {
                 eff = false
                 break
             }
-            let v = dt[k]
-            if (!isenum(v)) {
-                eff = false
-                break
-            }
-            col[i] = Number(v)
+            col[i] = v
         }
         if (eff) {
             ks.push(k)
@@ -136,7 +159,7 @@ async function WClusterCore(data, opt = {}) {
     }
 
     //usePCA, K3例外(決定分群所依之資料: 是否先降維): 須為布林, undefined、null取預設true, 給了而無效即拒(原靜默取true, 如'n'、0仍執行PCA, 意圖與結果相反)
-    let usePCA = rd.strict('usePCA', true, isbol, 'a boolean')
+    let usePCA = rd.strictBol('usePCA', true)
 
     //nCompNIPALS
     //  一般執行參數(K3): 須為正整數(數字或數字字串, 以rd.int讀取並轉值, K4), 給了而無效(0、負數、非整數、非數字字串、Infinity、NaN、布林等)視為未給而取預設2, 不報錯(opt.debug為true時警告);
@@ -145,10 +168,15 @@ async function WClusterCore(data, opt = {}) {
     // console.log('nCompNIPALS', nCompNIPALS)
 
     //funDist, K3例外(決定分群所依之距離): 須為函數, undefined、null取預設(null: 歐氏距離), 給了而無效即拒(原靜默改用歐氏距離); 與mode無關一律讀取(僅k-medoids使用)
-    let funDist = rd.strict('funDist', null, isfun, 'a function')
+    let funDist = rd.strictFun('funDist', null)
 
     //useMethod, 非'simple'者皆用'fasterPAM'(WClusterMat之既有判定)
-    let useMethod = rd('useMethod', 'fasterPAM', (v) => v === 'fasterPAM' || v === 'simple', `one of 'fasterPAM', 'simple'`, `'fasterPAM'`)
+    let useMethod = rd.enum('useMethod', 'fasterPAM', USE_METHODS)
+
+    //check, 'simple'(npm套件k-medoids)只收小於數據列數之kNumber: 於此先拒收, 因該套件以字串(非Error)拋出, 使用端取不到message
+    if (mode === 'k-medoids' && useMethod === 'simple' && kNumber >= n) {
+        throw new Error(`invalid opt.kNumber: must be less than the number of data rows when opt.useMethod is 'simple'`)
+    }
 
     //e-means專用選項(僅於mode為'e-means'時讀取, 其他mode不讀取以維持其行為不變; 由WClusterMat/WEmeans檢測, 非預期之輸入視為未給)
     //經rd.read讀取(只讀自有屬性、每鍵只讀一次、讀取拋錯者視為未給); debug、funLog以rd.debug、rd.funLog轉傳(使WEmeans之警告同出於本入口之opt.debug、opt.funLog)

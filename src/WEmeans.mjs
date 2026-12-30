@@ -152,7 +152,7 @@ function scheduledAlpha(alpha0, step, totalSteps) {
 /**
  * 各走訪(epoch)所處理之列數: 整數次走訪、四捨五入之小數部分走訪、最後一次完整走訪(收尾用)
  *
- * 對照: base.py:156-166 _epoch_rows; 與其相同, 小數部分以ties-to-even捨入
+ * 對照: base.py:156-166 _epoch_rows; 與其相同, 小數部分以ties-to-even捨入; 唯一差異: nEpochs小於1而列數捨入為0者, 參考實作不走訪任何列(0次更新, 結果只為隨機初始中心之指派), 本函數至少走訪1列
  *
  * @param {Number} n 輸入資料列數
  * @param {Number} nEpochs 輸入走訪次數T(可為小數)
@@ -162,7 +162,7 @@ function epochRows(n, nEpochs) {
     let whole = Math.floor(nEpochs)
     let remainder = roundHalfEven((nEpochs - whole) * n)
     if (whole === 0) {
-        return [remainder]
+        return [Math.max(1, remainder)]
     }
     let r = []
     for (let i = 0; i < whole - 1; i++) {
@@ -243,10 +243,10 @@ function parseOpt(opt) {
         nEpochs: num('nEpochs', DEFAULT_EPOCHS, { gt: 0, max: 1000 }, 'a number greater than 0 and at most 1000', String(DEFAULT_EPOCHS)),
         batchSize: int('batchSize', { min: 1 }, 'a positive integer', 'from the batch-size law'),
         alpha0: num('alpha0', null, { gt: 0, max: 1 }, 'a number greater than 0 and at most 1', 'from the step-size law'),
-        batchLaw: rd('batchLaw', 'auto', (v) => BATCH_LAW_NAMES.includes(v), `one of 'auto', 'throughput', 'quality'`, `'auto'`),
+        batchLaw: rd.enum('batchLaw', 'auto', BATCH_LAW_NAMES),
         unusedThreshold: num('unusedThreshold', null, { min: 0 }, 'a non-negative number', '0 if d <= 2, otherwise 0.1'),
         seed,
-        init: rd('init', 'random', (v) => INIT_NAMES.includes(v), `one of 'random', 'k-means++'`, `'random'`), //非'random'與'k-means++'者視為未給(K3)
+        init: rd.enum('init', 'random', INIT_NAMES), //非'random'與'k-means++'者視為未給(K3)
     }
 }
 

@@ -8,7 +8,7 @@ import { spawnSync } from 'child_process'
 
 const root = path.resolve('.')
 const outRoot = path.join(root, 'test', '_tmp', 'mut-eMeans')
-const testFiles = ['unit-eMeans.test.mjs', 'unit-optRead.test.mjs', 'unit-objRows.test.mjs', 'jaccardBitset.test.mjs', 'unit-nComp.test.mjs', 'unit-checkMat.test.mjs', 'unit-rows.test.mjs', 'unit-funDist.test.mjs']
+const testFiles = ['unit-eMeans.test.mjs', 'unit-optRead.test.mjs', 'unit-objRows.test.mjs', 'jaccardBitset.test.mjs', 'unit-nComp.test.mjs', 'unit-checkMat.test.mjs', 'unit-rows.test.mjs', 'unit-funDist.test.mjs', 'unit-pcaRank.test.mjs', 'unit-inputRead.test.mjs', 'phiBitset.test.mjs']
 
 const M = [
     ['M01-revival-disabled', 'WEmeans.mjs', '&& tau > 0) {', '&& tau > 1e9) {'],
@@ -57,7 +57,7 @@ const M = [
     ['M42-init-copy', 'WEmeans.mjs', 'let init = C.slice()', 'let init = new Float64Array(C.length)'],
     ['M30-seed-strict', 'WClusterCore.mjs', "rd.strictInt('seed', null, {}, 'a safe integer')", "rd.int('seed', null, {}, 'a safe integer')"],
     //opt.init(貪婪k-means++初始化)與其單一擁有者initKMeansPP
-    ['M43-init-default', 'WEmeans.mjs', "rd('init', 'random',", "rd('init', 'k-means++',"],
+    ['M43-init-default', 'WEmeans.mjs', "rd.enum('init', 'random',", "rd.enum('init', 'k-means++',"],
     ['M44-init-names', 'WEmeans.mjs', "const INIT_NAMES = ['random', 'k-means++']", "const INIT_NAMES = ['random', 'k-means++', 'kmeans++']"],
     ['M45-init-ignored', 'WEmeans.mjs', "else if (recipe.init === 'k-means++') {", 'else if (false) {'],
     ['M46-init-over-initrows', 'WEmeans.mjs', 'else if (opt && opt.initRows instanceof Int32Array && opt.initRows.length === k) {', "else if (recipe.init !== 'k-means++' && opt && opt.initRows instanceof Int32Array && opt.initRows.length === k) {"],
@@ -93,9 +93,9 @@ const M = [
     ['M72-core-seed-convert', 'WClusterCore.mjs', "rd.strictInt('seed', null, {}, 'a safe integer')", "rd.strict('seed', null, (x) => isenum(x) && Number.isSafeInteger(Number(x)), 'a safe integer')"],
     //M73、M75、M76(2026-12-15 cl1208 裁示2: mode、usePCA、funDist 改為嚴格鍵): 檢測放寬為接受任何值
     ['M73-core-mode-check', 'WClusterCore.mjs', "rd.strictEnum('mode', 'k-medoids', MODES)", "rd.strictEnum('mode', 'k-medoids', [...MODES, 'kmeans', 'zzz'])"],
-    ['M74-core-usemethod-check', 'WClusterCore.mjs', "(v) => v === 'fasterPAM' || v === 'simple'", '() => true'],
-    ['M75-core-fundist-check', 'WClusterCore.mjs', "rd.strict('funDist', null, isfun,", "rd.strict('funDist', null, () => true,"],
-    ['M76-core-usepca-check', 'WClusterCore.mjs', "rd.strict('usePCA', true, isbol,", "rd.strict('usePCA', true, () => true,"],
+    ['M74-core-usemethod-check', 'WClusterCore.mjs', "rd.enum('useMethod', 'fasterPAM', USE_METHODS)", "rd('useMethod', 'fasterPAM', () => true)"],
+    ['M75-core-fundist-check', 'WClusterCore.mjs', "rd.strictFun('funDist', null)", "rd.strict('funDist', null, () => true)"],
+    ['M76-core-usepca-check', 'WClusterCore.mjs', "rd.strictBol('usePCA', true)", "rd.strict('usePCA', true, () => true)"],
     ['M77-core-ncomp-check', 'WClusterCore.mjs', "rd.int('nCompNIPALS', 2, { min: 1 },", "rd.int('nCompNIPALS', 2, {},"],
     //PCA(無嚴格鍵): 非一般物件整份視為未給、鍵之檢測
     ['M78-pca-reader-plain', 'WPCAMat.mjs', "let rd = getOptReader('w-cluster PCA', opt, { keys: ['scale', 'nCompNIPALS'] })", "let rd = getOptReader('w-cluster PCA', (typeof opt === 'object' && opt !== null && !Array.isArray(opt)) ? { ...opt } : opt, { keys: ['scale', 'nCompNIPALS'] })"],
@@ -104,56 +104,54 @@ const M = [
     //kEmeans轉傳debug、funLog給選項解析
     ['M81-mat-debug-keys', 'WClusterMat.mjs', "'unusedThreshold', 'init', 'debug', 'funLog'], (key) => {", "'unusedThreshold', 'init'], (key) => {"],
     //物件陣列之有效欄位與取值(R-OBJ-01, 第951項④): 檢測、轉值、自有鍵、無有效欄位、欄序來源
-    ['M82-obj-validate', 'WClusterCore.mjs', 'if (!isenum(v)) {', 'if (false) {'],
-    ['M83-obj-convert', 'WClusterCore.mjs', 'col[i] = Number(v)', 'col[i] = v'],
-    ['M84-obj-own-key', 'WClusterCore.mjs', 'if (!Object.prototype.propertyIsEnumerable.call(dt, k)) {', 'if (false) {'],
+    ['M82-obj-validate', 'WClusterCore.mjs', 'if (Number.isNaN(v)) {', 'if (false) {'],
+    ['M83-obj-convert', 'WClusterCore.mjs', 'col[i] = v', 'col[i] = ltdt[i][k]'],
+    ['M84-obj-own-key', 'WClusterCore.mjs', 'let v = hasKey(ltdt[i], k) ? numAt(ltdt[i], k) : NaN', 'let v = numAt(ltdt[i], k)'],
     ['M85-obj-no-eff-guard', 'WClusterCore.mjs', 'if (ks.length === 0) {', 'if (false) {'],
-    ['M86-obj-keys-from-last-row', 'WClusterCore.mjs', 'for (let k of Object.keys(ltdt[0])) {', 'for (let k of Object.keys(ltdt[n - 1])) {'],
-    ['M87-obj-keys-sorted', 'WClusterCore.mjs', 'for (let k of Object.keys(ltdt[0])) {', 'for (let k of Object.keys(ltdt[0]).sort()) {'],
-    ['M88-obj-skip-first-row', 'WClusterCore.mjs', 'let dt = ltdt[i]', 'let dt = ltdt[i === 0 ? 1 : i]'],
-    ['M89-obj-read-twice', 'WClusterCore.mjs', 'col[i] = Number(v)', 'col[i] = Number(dt[k])'],
+    ['M86-obj-keys-from-last-row', 'WClusterCore.mjs', 'for (let k of keysOf(ltdt[0])) {', 'for (let k of keysOf(ltdt[n - 1])) {'],
+    ['M87-obj-keys-sorted', 'WClusterCore.mjs', 'for (let k of keysOf(ltdt[0])) {', 'for (let k of keysOf(ltdt[0]).sort()) {'],
+    ['M88-obj-skip-first-row', 'WClusterCore.mjs', 'let v = hasKey(ltdt[i], k) ? numAt(ltdt[i], k) : NaN', 'let v = hasKey(ltdt[i === 0 ? 1 : i], k) ? numAt(ltdt[i === 0 ? 1 : i], k) : NaN'],
+    ['M89-cell-read-twice', 'WClusterCheckMat.mjs', 'return isenum(v) ? Number(v) : NaN', 'return isenum(v) ? Number(row[k]) : NaN'],
     ['M90-obj-mat-rowmajor', 'WClusterCore.mjs', 'r[j] = cols[j][i]', 'r[j] = cols[j][n - 1 - i]'],
     //jaccardBitset之位元判定(R-JB-01)
     ['M91-bit-no-throw', 'jaccardBitset.mjs', 'if (b !== 0 && b !== 1) {', 'if (false) {'],
-    ['M92-bit-bool-as-number', 'jaccardBitset.mjs', 'return isenum(x) ? Number(x) : NaN', "return (isenum(x) || typeof x === 'boolean') ? Number(x) : NaN"],
-    ['M93-bit-no-isenum', 'jaccardBitset.mjs', 'return isenum(x) ? Number(x) : NaN', 'return Number(x)'],
+    ['M92-cell-bool-as-number', 'WClusterCheckMat.mjs', 'return isenum(v) ? Number(v) : NaN', "return (isenum(v) || typeof v === 'boolean') ? Number(v) : NaN"],
+    ['M93-cell-no-isenum', 'WClusterCheckMat.mjs', 'return isenum(v) ? Number(v) : NaN', 'return Number(v)'],
     ['M94-bit-range', 'jaccardBitset.mjs', 'if (b !== 0 && b !== 1) {', 'if (b !== 0 && b !== 1 && b !== 2) {'],
-    ['M97-bit-no-convert', 'jaccardBitset.mjs', 'return isenum(x) ? Number(x) : NaN', 'return isenum(x) ? x : NaN'],
-    ['M98-obj-hasown', 'WClusterCore.mjs', 'Object.prototype.propertyIsEnumerable.call(dt, k)', 'Object.prototype.hasOwnProperty.call(dt, k)'],
+    ['M97-cell-no-convert', 'WClusterCheckMat.mjs', 'return isenum(v) ? Number(v) : NaN', 'return isenum(v) ? v : NaN'],
+    ['M98-obj-hasown', 'WClusterCore.mjs', 'Object.prototype.propertyIsEnumerable.call(o, k)', 'Object.prototype.hasOwnProperty.call(o, k)'],
     //nCompNIPALS 以 rd.int 讀取(第951項④續, R-EM-03 修訂): 預設值、描述(警告詞彙)、下界(M77、M80 已改指新寫法)
     ['M99-core-ncomp-default', 'WClusterCore.mjs', "rd.int('nCompNIPALS', 2,", "rd.int('nCompNIPALS', 3,"],
     ['M100-pca-ncomp-default', 'WPCAMat.mjs', "rd.int('nCompNIPALS', 2,", "rd.int('nCompNIPALS', 3,"],
     ['M101-core-ncomp-desc', 'WClusterCore.mjs', "{ min: 1 }, 'a positive integer')", "{ min: 1 }, 'a number')"],
     ['M102-pca-ncomp-desc', 'WPCAMat.mjs', "{ min: 1 }, 'a positive integer')", "{ min: 1 }, 'a number')"],
     ['M103-pca-ncomp-nonint', 'WPCAMat.mjs', "rd.int('nCompNIPALS', 2, { min: 1 }, 'a positive integer')", "Math.round(rd('nCompNIPALS', 2, (x) => (typeof x === 'number' && x >= 0.5) || (typeof x === 'string' && x.trim() !== '' && Number(x) >= 0.5), 'a positive integer', '2'))"],
-    ['M95-bit-no-row-index', 'jaccardBitset.mjs', 'data[r] = packRow(v, r)', 'data[r] = packRow(v)'],
-    ['M96-bit-truthy', 'jaccardBitset.mjs', 'let b = toBit(v[i])', 'let b = v[i] ? 1 : 0'],
+    ['M95-bit-no-row-index', 'jaccardBitset.mjs', 'data[r] = packRow(row, len, r)', 'data[r] = packRow(row, len, null)'],
+    ['M96-bit-truthy', 'jaccardBitset.mjs', 'let b = numAt(v, i)', 'let b = v[i] ? 1 : 0'],
     //純矩陣單一檢測入口 checkMat(R-MAT-01, 2026-12-15 cl1208 裁示1): 列長、轉值、各格檢測、列型別、首列非空、非陣列/空陣列之入口檢測、回傳複本、每格只讀一次、列只讀一次、位置字樣; 與兩處接線(PCA入口、Core之mat分支)
-    ['M104-mat-rowlen', 'WClusterCheckMat.mjs', 'else if (len !== d) {', 'else if (false) {'],
-    ['M105-mat-convert', 'WClusterCheckMat.mjs', 'r[j] = Number(v)', 'r[j] = v'],
-    ['M106-mat-validate', 'WClusterCheckMat.mjs', 'if (!isenum(v)) {', 'if (false) {'],
+    ['M104-mat-rowlen', 'WClusterCheckMat.mjs', 'if (d !== null && len !== d) {', 'if (false) {'],
+    ['M105-mat-convert', 'WClusterCheckMat.mjs', 'r[j] = v', 'r[j] = row[j]'],
+    ['M106-mat-validate', 'WClusterCheckMat.mjs', 'if (Number.isNaN(v)) {', 'if (false) {'],
     ['M107-mat-first-row-nonempty', 'WClusterCheckMat.mjs', 'if (len === 0) {', 'if (false) {'],
-    ['M108-mat-row-type', 'WClusterCheckMat.mjs', 'if (!isArrOrTypedArr(row)) {', 'if (false) {'],
+    ['M108-mat-row-type', 'WClusterCheckMat.mjs', 'len = isArrOrTypedArr(row) ? lenOf(row) : -1', 'len = lenOf(row)'],
     ['M109-mat-return-original', 'WClusterCheckMat.mjs', 'return mat', 'return data'],
-    ['M110-mat-eff-array', 'WClusterCheckMat.mjs', 'if (isarr(data)) {', 'if (true) {'],
-    ['M111-mat-read-cell-twice', 'WClusterCheckMat.mjs', 'r[j] = Number(v)', 'r[j] = Number(row[j])'],
-    ['M112-mat-read-row-twice', 'WClusterCheckMat.mjs', 'let row = rows[i]', 'let row = data[i]'],
+    ['M110-mat-eff-array', 'WClusterCheckMat.mjs', 'return Array.isArray(v) ? lenOf(v) : -1', 'return lenOf(v)'],
+    ['M111-outer-by-tag', 'WClusterCheckMat.mjs', 'return Array.isArray(v) ? lenOf(v) : -1', "return Object.prototype.toString.call(v) === '[object Array]' ? lenOf(v) : -1"],
     ['M113-mat-pos-swapped', 'WClusterCheckMat.mjs', 'invalid data[${i}][${j}]: must be a valid number', 'invalid data[${j}][${i}]: must be a valid number'],
-    ['M114-mat-len-pos', 'WClusterCheckMat.mjs', 'invalid data[${i}]: must have the same length as data[0]', 'invalid data[${i + 1}]: must have the same length as data[0]'],
+    ['M114-mat-len-pos', 'WClusterCheckMat.mjs', 'invalid ${name}[${i}]: must have the same length as ${name}[0]', 'invalid ${name}[${i + 1}]: must have the same length as ${name}[0]'],
     ['M115-pca-entry-wiring', 'WCluster.mjs', 'let mat = checkMat(data)', 'let mat = data'],
     ['M116-core-entry-wiring', 'WClusterCore.mjs', 'mat = checkMat(rows)', 'mat = rows'],
     //外審: Proxy等可回報字串或非整數之length, 使配置與走訪失準而略過格值檢測 => 外層與各列之length須為合法之陣列長度(只讀一次)
-    ['M127-mat-rowlen-valid', 'WClusterCheckMat.mjs', 'if (!isArrLen(len)) {', 'if (false) {'],
-    ['M128-mat-outerlen-valid', 'WClusterCheckMat.mjs', 'if (!isArrLen(n) || n < 1) {', 'if (n < 1) {'],
-    ['M129-mat-outerlen-nonempty', 'WClusterCheckMat.mjs', 'if (!isArrLen(n) || n < 1) {', 'if (!isArrLen(n)) {'],
+    ['M127-len-valid', 'WClusterCheckMat.mjs', 'return isArrLen(n) ? n : -1', 'return n'],
+    ['M129-mat-outerlen-nonempty', 'WClusterCheckMat.mjs', 'if (n < 1) {', 'if (n < 0) {'],
     ['M130-mat-arrlen-isinteger', 'WClusterCheckMat.mjs', 'return Number.isInteger(v) && v >= 0 && v <= ARR_LEN_MAX', 'return v >= 0 && v <= ARR_LEN_MAX'],
     ['M131-mat-arrlen-lower', 'WClusterCheckMat.mjs', 'return Number.isInteger(v) && v >= 0 && v <= ARR_LEN_MAX', 'return Number.isInteger(v) && v >= -1 && v <= ARR_LEN_MAX'],
     ['M132-mat-arrlen-upper', 'WClusterCheckMat.mjs', 'return Number.isInteger(v) && v >= 0 && v <= ARR_LEN_MAX', 'return Number.isInteger(v) && v >= 0 && v <= ARR_LEN_MAX + 1'],
     //2^32-1(合法之最大陣列長度)之邊界(mutcheck M006、M018之補案): 上限改為不含、常數減1
     ['M139-mat-arrlen-upper-exclusive', 'WClusterCheckMat.mjs', 'return Number.isInteger(v) && v >= 0 && v <= ARR_LEN_MAX', 'return Number.isInteger(v) && v >= 0 && v < ARR_LEN_MAX'],
     ['M140-mat-arrlen-const-minus1', 'WClusterCheckMat.mjs', 'const ARR_LEN_MAX = 4294967295', 'const ARR_LEN_MAX = 4294967294'],
-    ['M133-mat-rowlen-read-twice', 'WClusterCheckMat.mjs', 'let len = row.length', 'let len = row.length; row.length'],
-    ['M134-mat-rowlen-msg-pos', 'WClusterCheckMat.mjs', 'if (!isArrLen(len)) {\n            throw new Error(`invalid data[${i}]: must be an array`)', 'if (!isArrLen(len)) {\n            throw new Error(`invalid data[${i + 1}]: must be an array`)'],
+    ['M133-len-read-twice', 'WClusterCheckMat.mjs', 'let n = v.length', 'let n = v.length; v.length'],
+    ['M134-mat-rowlen-msg-pos', 'WClusterCheckMat.mjs', 'invalid ${name}[${i}]: must be an array', 'invalid ${name}[${i + 1}]: must be an array'],
     //外審: 識別字計數之守門可被「呼叫 checkMat 而不用其回傳」騙過 => 以行為案(數字字串須轉值)殺之
     ['M137-pca-entry-call-unused', 'WCluster.mjs', 'let mat = checkMat(data)', 'let mat = (checkMat(data), data)'],
     ['M138-core-entry-call-unused', 'WClusterCore.mjs', 'mat = checkMat(rows)', 'mat = (checkMat(rows), rows)'],
@@ -162,13 +160,12 @@ const M = [
     //單列資料之維度取自首列(mutcheck M068之補案)
     ['M136-pca-dim-from-second-row', 'WPCAMat.mjs', 'let n = data[0].length', 'let n = data[1].length'],
     //裁示2: mode、usePCA、funDist 嚴格鍵之餘項(M19、M73、M75、M76 已改指新寫法): 改回一般鍵(無效取預設)、funDist只於k-medoids讀取
-    ['M117-core-usepca-loose', 'WClusterCore.mjs', "rd.strict('usePCA', true, isbol, 'a boolean')", "rd('usePCA', true, isbol, 'a boolean', 'true')"],
-    ['M118-core-fundist-loose', 'WClusterCore.mjs', "rd.strict('funDist', null, isfun, 'a function')", "rd('funDist', null, isfun, 'a function', 'null')"],
-    ['M119-core-fundist-mode-gate', 'WClusterCore.mjs', "let funDist = rd.strict('funDist', null, isfun, 'a function')", "let funDist = mode === 'k-medoids' ? rd.strict('funDist', null, isfun, 'a function') : null"],
+    ['M117-core-usepca-loose', 'WClusterCore.mjs', "rd.strictBol('usePCA', true)", "rd('usePCA', true, (v) => typeof v === 'boolean', 'a boolean', 'true')"],
+    ['M118-core-fundist-loose', 'WClusterCore.mjs', "rd.strictFun('funDist', null)", "rd('funDist', null, (v) => typeof v === 'function', 'a function', 'null')"],
+    ['M119-core-fundist-mode-gate', 'WClusterCore.mjs', "let funDist = rd.strictFun('funDist', null)", "let funDist = mode === 'k-medoids' ? rd.strictFun('funDist', null) : null"],
     ['M120-core-mode-default', 'WClusterCore.mjs', "rd.strictEnum('mode', 'k-medoids', MODES)", "rd.strictEnum('mode', 'k-means', MODES)"],
     //裁示3: phiBitset 以 wsemi isArrOrTypedArr 判定列(取代自寫之 isArrLike): 型別陣列列被拒、非陣列列被收
-    ['M121-phi-arrlike-array-only', 'phiBitset.mjs', 'if (!isArrOrTypedArr(v)) {', 'if (!Array.isArray(v)) {'],
-    ['M122-phi-arrlike-any', 'phiBitset.mjs', 'if (!isArrOrTypedArr(v)) {', 'if (v === null || v === undefined) {'],
+    ['M121-row-array-only', 'WClusterCheckMat.mjs', 'len = isArrOrTypedArr(row) ? lenOf(row) : -1', 'len = Array.isArray(row) ? lenOf(row) : -1'],
     //裁示4: nCompNIPALS 超過資料維度之訊息為固定詞彙(不帶使用端之N)、上界為資料維度
     ['M123-ncomp-msg-echo-n', 'WPCAMat.mjs', 'invalid opt.nCompNIPALS: must be a positive integer not more than the dimension[${n}] of data', 'nCompNIPALS[${nCompNIPALS}] is more than the dimension[${n}] of data'],
     ['M124-ncomp-upper-off-by-one', 'WPCAMat.mjs', 'if (nCompNIPALS > n) {', 'if (nCompNIPALS > n + 1) {'],
@@ -206,9 +203,39 @@ const M = [
     ['M165-checkdist-infinity', 'pamMedoids.mjs', "if (typeof v !== 'number' || !(v >= 0) || v === Infinity) {", "if (typeof v !== 'number' || !(v >= 0)) {"],
     ['M166-euclidean-checked', 'WClusterMat.mjs', ': euclidean(data[i], data[j])', ': checkDist(euclidean(data[i], data[j]), i, j)'],
     //jaccardBitset之列檢測(R-JB-01)
-    ['M167-jaccard-rows-type', 'jaccardBitset.mjs', 'if (!isarr(rows)) {', 'if (false) {'],
-    ['M168-jaccard-row-type', 'jaccardBitset.mjs', 'if (!isArrOrTypedArr(v)) {', 'if (false) {'],
-    ['M169-jaccard-row-len', 'jaccardBitset.mjs', 'else if (v.length !== N) {', 'else if (false) {'],
+    ['M167-jaccard-rows-type', 'jaccardBitset.mjs', 'let n = arrLenOf(rows)\n    if (n < 0) {', 'let n = arrLenOf(rows)\n    if (false) {'],
+    //外層、列、格之讀取(R-MAT-01、R-JB-01、R-PHI-01): 每列只讀一次、讀取拋錯者為固定訊息
+    ['M112-mat-read-row-twice', 'WClusterCheckMat.mjs', 'let row = rows[i]', 'let row = data[i]'],
+    ['M170-read-throw-outer', 'WClusterCheckMat.mjs', 'return Array.isArray(v) ? lenOf(v) : -1\n    }\n    catch (err) {\n        return -1', 'return Array.isArray(v) ? lenOf(v) : -1\n    }\n    catch (err) {\n        throw err'],
+    ['M171-read-throw-len', 'WClusterCheckMat.mjs', 'return isArrLen(n) ? n : -1\n    }\n    catch (err) {\n        return -1', 'return isArrLen(n) ? n : -1\n    }\n    catch (err) {\n        throw err'],
+    ['M172-read-throw-row', 'WClusterCheckMat.mjs', 'catch (err) {} //讀取拋錯者len仍為-1, 於下拒收', 'finally {}'],
+    ['M173-read-throw-cell', 'WClusterCheckMat.mjs', 'catch (err) {\n        return NaN', 'catch (err) {\n        throw err'],
+    ['M174-read-throw-core-row', 'WClusterCore.mjs', 'catch (err) {} //讀取拋錯者為null, 於下以種類不符拒收(不外露讀取所拋之訊息)', 'finally {}'],
+    ['M175-read-throw-core-keys', 'WClusterCore.mjs', 'catch (err) {\n        return []', 'catch (err) {\n        throw err'],
+    ['M176-read-throw-core-haskey', 'WClusterCore.mjs', 'catch (err) {\n        return false', 'catch (err) {\n        throw err'],
+    ['M177-packbits-len', 'jaccardBitset.mjs', 'if (len < 0) {', 'if (false) {'],
+    ['M178-phi-rows-type', 'phiBitset.mjs', 'if (n < 0) {', 'if (false) {'],
+    //PCA之秩與門檻(R-PCA-01): 門檻、僅1列、NIPALS中斷時改用SVD、秩以後之成分記0、變異溢位拒收
+    ['M179-pca-eps-zero', 'WPCAMat.mjs', 'const RANK_EPS = Number.EPSILON', 'const RANK_EPS = 0'],
+    ['M180-pca-eps-small', 'WPCAMat.mjs', 'const RANK_EPS = Number.EPSILON', 'const RANK_EPS = Number.EPSILON / 16'],
+    ['M181-pca-eps-large', 'WPCAMat.mjs', 'const RANK_EPS = Number.EPSILON', 'const RANK_EPS = Number.EPSILON * 16'],
+    ['M182-pca-all-same', 'WPCAMat.mjs', 'if (varied[0].length === 0) {', 'if (false) {'],
+    ['M196-pca-const-kept', 'WPCAMat.mjs', 'let mat = scale ? varied : data', 'let mat = data'],
+    ['M197-pca-const-any', 'WPCAMat.mjs', 'data.some((row) => row[j] !== data[0][j])', 'data.every((row, i) => i === 0 || row[j] !== data[0][j])'],
+    ['M183-pca-no-svd', 'WPCAMat.mjs', 'if (rank > nGood) {', 'if (false) {'],
+    ['M184-pca-svd-always', 'WPCAMat.mjs', 'if (rank > nGood) {', 'if (true) {'],
+    ['M185-pca-svd-all-comps', 'WPCAMat.mjs', 'Math.min(rank, nCompNIPALS)', 'nCompNIPALS'],
+    ['M186-pca-rank-unit', 'WPCAMat.mjs', 'v * (mat.length - 1) > tol', 'v > tol * (mat.length - 1) * 1e6'],
+    ['M187-pca-no-zero-fill', 'WPCAMat.mjs', 'takeScores(pca.predict(mat).toJSON(), nGood, nCompNIPALS)', 'takeScores(pca.predict(mat).toJSON(), nCompNIPALS, nCompNIPALS)'],
+    ['M188-pca-overflow-sum', 'WPCAMat.mjs', 'if (!Number.isFinite(s) || ', 'if ('],
+    ['M189-pca-overflow-stdev', 'WPCAMat.mjs', ' || (stdevs && !stdevs.every(Number.isFinite))', ''],
+    ['M190-pca-sum-scale', 'WPCAMat.mjs', 'z /= stdevs[j]', 'z /= 1'],
+    //距離總和之檢查(R-KM-01): 兩種後端、訊息; nEpochs極小時至少走訪1列(R-EM-02)
+    ['M191-sum-unchecked', 'WClusterMat.mjs', 'if (!Number.isFinite(sum)) {', 'if (false) {'],
+    ['M192-sum-msg', 'WClusterMat.mjs', 'isCustom ? MSG_SUM :', 'true ? MSG_SUM :'],
+    ['M193-sum-simple-unchecked', 'WClusterMat.mjs', '    eachPairDist(data, funDist, () => {})', '    void 0'],
+    ['M194-epochrows-zero', 'WEmeans.mjs', 'return [Math.max(1, remainder)]', 'return [remainder]'],
+    ['M195-epochrows-min2', 'WEmeans.mjs', 'return [Math.max(1, remainder)]', 'return [Math.max(2, remainder)]'],
 ]
 
 fs.rmSync(outRoot, { recursive: true, force: true })

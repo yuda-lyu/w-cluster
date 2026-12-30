@@ -435,7 +435,7 @@
                 </td>
             
 
-            <td class="description last"><p>輸入是否對數據正規化布林值，預設true</p></td>
+            <td class="description last"><p>輸入是否對數據正規化(各欄減平均後除以標準偏差)布林值，預設true；某欄各列之值皆相同者不影響結果(縮放時略去該欄)；為true而某欄各列之差小至平方後為0(約小於1e-162)則reject，訊息為Cannot scale the dataset (standard deviation is zero at index 欄序</p></td>
         </tr>
 
     
@@ -508,7 +508,7 @@
 
         
 <div class="param-desc">
-    <p>回傳Promise，resolve回傳指定維數數值的陣列，reject回傳錯誤訊息</p>
+    <p>回傳Promise，resolve回傳指定維數數值的陣列，reject回傳錯誤訊息；數據之秩少於nCompNIPALS時(如兩欄完全相關、列數不大於nCompNIPALS)，多出之成分之值為0，不報錯；成分是否有效以其平方和相對於(置中與正規化後之)數據之平方和判定，門檻為Number.EPSILON(即相對大小約1.5e-8)；數據僅1列或各列皆相同時各值為0；數據之變異超過浮點可表示範圍(約為值之差大於1e154)則reject，訊息為invalid data: must have a finite variance for PCA</p>
 </div>
 
 
@@ -2440,7 +2440,8 @@ Mutates dataArr[i] = index into med of nearest medoid.</p></li></ul></dd>
 <li>各格以wsemi isenum判定(有限數字, 或去頭尾空白後為十進位寫法之數字字串且轉換後為有限數、未下溢; 標記字串、null、undefined、布林、NaN、±Infinity、BigInt、包裝物件等皆無效),
 通過後以Number轉值使用(K4: 檢測之值即使用之值), 每格只讀一次;</li>
 <li>任一不符即拋錯, 訊息只帶位置不帶輸入值: invalid data[i]: must be an array、invalid data[0]: must be a non-empty array、
-invalid data[i]: must have the same length as data[0]、invalid data[i][j]: must be a valid number; 僅1列之data亦同(如[[]]、[null]、[NaN]);</li>
+invalid data[i]: must have the same length as data[0]、invalid data[i][j]: must be a valid number; 僅1列之data亦同(如[[]]、[null]、[NaN]);
+讀取列、列之length或各格時拋錯者視同不符, 不外露讀取所拋之訊息;</li>
 <li>回傳新陣列(各列為新的一般陣列, 各格為數字), 不改寫使用端之資料(使用端之列與其各格維持原樣)。</li>
 </ol>
 <p>不含e-means另有之絕對值上限(1e100, 見WClusterUtil checkMaxAbs), 該上限由WClusterCore於PCA之前對本函數之回傳另行檢測。</p></li></ul></dd>
@@ -2449,7 +2450,7 @@ invalid data[i]: must have the same length as data[0]、invalid data[i][j]: must
     
     <dt class="tag-source">Source:</dt>
     <dd class="tag-source"><ul class="dummy"><li>
-        <a href="WClusterCheckMat.mjs.html">WClusterCheckMat.mjs</a>, <a href="WClusterCheckMat.mjs.html#line59">line 59</a>
+        <a href="WClusterCheckMat.mjs.html">WClusterCheckMat.mjs</a>, <a href="WClusterCheckMat.mjs.html#line108">line 108</a>
     </li></ul></dd>
     
 
@@ -3671,7 +3672,7 @@ console.log(r.medoids.slice().sort((a, b) => a - b), r.cost, r.sampleCosts, r.be
                 </td>
             
 
-            <td class="description last"><p>輸入指定分群數整數(數字或數字字串)，須為1至數據列數，預設2(不因數據列數而改，數據僅1列時須明給1：mode為'k-means'、'e-means'者另須usePCA為false，mode為'k-medoids'者useMethod須為'fasterPAM')；給了而無效(非整數、超出範圍、BigInt、包裝物件等)則reject，訊息為invalid opt.kNumber: must be an integer from 1 to the number of data rows；undefined、null視為未提供</p></td>
+            <td class="description last"><p>輸入指定分群數整數(數字或數字字串)，須為1至數據列數，預設2(不因數據列數而改；數據僅1列時，mode為'k-means'、'k-medoids'者須明給1，'e-means'於未給時以列數為上限故不必明給)；mode為'k-medoids'且useMethod為'simple'者須小於數據列數(等於則reject)；給了而無效(非整數、超出範圍、BigInt、包裝物件等)則reject，訊息為invalid opt.kNumber: must be an integer from 1 to the number of data rows；undefined、null視為未提供</p></td>
         </tr>
 
     
@@ -3751,7 +3752,7 @@ console.log(r.medoids.slice().sort((a, b) => a - b), r.cost, r.sampleCosts, r.be
                 </td>
             
 
-            <td class="description last"><p>輸入分群方法字串，可為'k-means'、'k-medoids'、'e-means'，給了而無效(非此三值之字串、非字串等)則reject，訊息為invalid opt.mode: must be one of 'k-medoids', 'k-means', 'e-means'，不改用預設，undefined、null視為未提供；k-means受初始隨機群中心影響較大，e-means為論文(Bessa et al., arXiv:2611.09501)之EMA小批次k-means(純JavaScript、僅用CPU、單執行緒，批次大小與步長依論文縮放律自動決定、無需調參，群數大且資料量大時以較少之走訪次數達到相近或較低之誤差，詳見README之評測)，預設'k-medoids'</p></td>
+            <td class="description last"><p>輸入分群方法字串，可為'k-means'、'k-medoids'、'e-means'，給了而無效(非此三值之字串、非字串等)則reject，訊息為invalid opt.mode: must be one of 'k-medoids', 'k-means', 'e-means'，不改用預設，undefined、null視為未提供；k-means受初始隨機群中心影響較大，e-means為論文(Bessa et al., arXiv:2611.09501)之EMA小批次k-means(純JavaScript、僅用CPU、單執行緒，批次大小與步長依論文縮放律自動決定、無需調參，群數大且資料量大時以較少之走訪次數達到相近或較低之誤差，詳見README之評測)，預設'k-medoids'；'k-medoids'須建立全部列對之距離，記憶體與時間隨列數之平方成長(距離矩陣為8·n²位元組，n為10,000時約0.8GB)，列數多者改用'e-means'，或用抽樣版之claraMedoids(src/claraMedoids.mjs)</p></td>
         </tr>
 
     
@@ -3829,7 +3830,7 @@ console.log(r.medoids.slice().sort((a, b) => a - b), r.cost, r.sampleCosts, r.be
                 </td>
             
 
-            <td class="description last"><p>輸入自訂距離函數，函數接收兩數據陣列(t1,t2)並回傳兩者距離數值(usePCA為false時，t1、t2為檢測轉值後之數字陣列，非使用者原列)，回傳值須為非負之有限數(number)，否則reject，訊息為invalid funDist(i, j): must return a non-negative finite number(i、j為該兩列之索引，不帶回傳值，兩種useMethod皆同；計算捨入可能得到極小負值者請自行以Math.max(0, d)處理)，僅於mode為'k-medoids'時生效，未提供(undefined、null)時底層採用歐氏(euclidean)距離；給了而非函數則於所有mode皆reject，訊息為invalid opt.funDist: must be a function，不改用預設</p></td>
+            <td class="description last"><p>輸入自訂距離函數，函數接收兩數據陣列(t1,t2)並回傳兩者距離數值(usePCA為false時，t1、t2為檢測轉值後之數字陣列，非使用者原列)，回傳值須為非負之有限數(number)，否則reject，訊息為invalid funDist(i, j): must return a non-negative finite number(i、j為該兩列之索引，不帶回傳值，兩種useMethod皆同；計算捨入可能得到極小負值者請自行以Math.max(0, d)處理)，全部列對之距離之總和亦須為有限數，否則reject，訊息為invalid funDist: must return distances whose sum is finite，僅於mode為'k-medoids'時生效，未提供(undefined、null)時底層採用歐氏(euclidean)距離(數據之值過大而距離溢位則reject，訊息為invalid data: must give distances whose sum is finite)；給了而非函數則於所有mode皆reject，訊息為invalid opt.funDist: must be a function，不改用預設</p></td>
         </tr>
 
     
@@ -3869,7 +3870,7 @@ console.log(r.medoids.slice().sort((a, b) => a - b), r.cost, r.sampleCosts, r.be
                 </td>
             
 
-            <td class="description last"><p>輸入k-medoids分群後端字串，僅於mode為'k-medoids'時生效，'simple'為npm套件'k-medoids'(樸素PAM)，'fasterPAM'為內建./src/k-medoids之矩陣式FasterPAM(大數據較快)，預設'fasterPAM'</p></td>
+            <td class="description last"><p>輸入k-medoids分群後端字串，僅於mode為'k-medoids'時生效，'simple'為npm套件'k-medoids'(樸素PAM，kNumber須小於數據列數，否則reject，訊息為invalid opt.kNumber: must be less than the number of data rows when opt.useMethod is 'simple')，'fasterPAM'為內建./src/k-medoids之矩陣式FasterPAM(大數據較快)，預設'fasterPAM'</p></td>
         </tr>
 
     
@@ -3947,7 +3948,7 @@ console.log(r.medoids.slice().sort((a, b) => a - b), r.cost, r.sampleCosts, r.be
                 </td>
             
 
-            <td class="description last"><p>輸入走訪次數(對全部數據之走訪次數，可為小數，如2.6)，僅於mode為'e-means'時生效，須為大於0且不超過1000之數值或數字字串，非預期之輸入視為未提供，預設5</p></td>
+            <td class="description last"><p>輸入走訪次數(對全部數據之走訪次數，可為小數，如2.6)，僅於mode為'e-means'時生效，須為大於0且不超過1000之數值或數字字串，非預期之輸入視為未提供，預設5；小於1且換算之列數捨入為0者至少走訪1列</p></td>
         </tr>
 
     
@@ -4063,7 +4064,7 @@ console.log(r.medoids.slice().sort((a, b) => a - b), r.cost, r.sampleCosts, r.be
                 </td>
             
 
-            <td class="description last"><p>輸入批次大小之縮放律字串，可為'auto'、'throughput'、'quality'，僅於mode為'e-means'且未提供batchSize時生效，'auto'於維度不大於16時用'quality'(批次約小8倍、更新次數較多)，否則用'throughput'，預設'auto'</p></td>
+            <td class="description last"><p>輸入批次大小之縮放律字串，可為'auto'、'throughput'、'quality'，僅於mode為'e-means'且未提供batchSize時生效，'auto'於維度不大於16時用'quality'(批次約小8倍、更新次數較多)，否則用'throughput'，預設'auto'；維度為降維後者，usePCA為true(預設)時即nCompNIPALS(預設2)，故全部取預設時為'quality'</p></td>
         </tr>
 
     
@@ -4101,7 +4102,7 @@ console.log(r.medoids.slice().sort((a, b) => a - b), r.cost, r.sampleCosts, r.be
                 </td>
             
 
-            <td class="description last"><p>輸入群復活門檻(質量低於平均質量之此比例之群視為未使用而以分裂其他群復活)，0為不復活，僅於mode為'e-means'時生效，未提供時維度不大於2為0、否則為0.1</p></td>
+            <td class="description last"><p>輸入群復活門檻(質量低於平均質量之此比例之群視為未使用而以分裂其他群復活)，0為不復活，僅於mode為'e-means'時生效，未提供時維度不大於2為0、否則為0.1；維度為降維後者，usePCA為true(預設)時即nCompNIPALS(預設2)，故全部取預設時不復活</p></td>
         </tr>
 
     
@@ -5421,7 +5422,7 @@ N_new = (1-alpha)<em>N_j + alpha</em>n_j ; c_new = c_j + (alpha<em>n_j/N_new)</e
     
     <dt class="tag-description">Description:</dt>
     <dd class="tag-description"><ul class="dummy"><li><p>各走訪(epoch)所處理之列數: 整數次走訪、四捨五入之小數部分走訪、最後一次完整走訪(收尾用)</p>
-<p>對照: base.py:156-166 _epoch_rows; 與其相同, 小數部分以ties-to-even捨入</p></li></ul></dd>
+<p>對照: base.py:156-166 _epoch_rows; 與其相同, 小數部分以ties-to-even捨入; 唯一差異: nEpochs小於1而列數捨入為0者, 參考實作不走訪任何列(0次更新, 結果只為隨機初始中心之指派), 本函數至少走訪1列</p></li></ul></dd>
     
 
     
@@ -9947,7 +9948,7 @@ samples are the individual values (empty [] if samples = false)</p>
     
     <dt class="tag-source">Source:</dt>
     <dd class="tag-source"><ul class="dummy"><li>
-        <a href="pamMedoids.mjs.html">pamMedoids.mjs</a>, <a href="pamMedoids.mjs.html#line263">line 263</a>
+        <a href="pamMedoids.mjs.html">pamMedoids.mjs</a>, <a href="pamMedoids.mjs.html#line266">line 266</a>
     </li></ul></dd>
     
 
@@ -14301,13 +14302,13 @@ as it decreases the dependency on the input data order.</p></li></ul></dd>
     <dt class="tag-description">Description:</dt>
     <dd class="tag-description"><ul class="dummy"><li><p>取外層data之列數: 須為陣列且至少1列, 否則拋 data is not eff. array(WCluster.cluster與WCluster.PCA共用)</p>
 <p>不用wsemi isearr: 其對僅1個元素之陣列另以該元素是否為空值判定, 使單列之[[]]、[null]、[NaN]等在此即被拒, 得不到該列、該格之位置訊息;
-length只讀一次, 須為合法之陣列長度(Proxy等可回報字串或非整數之length, 使配置與走訪失準而略過格值檢測), 讀取拋錯者同拒。</p></li></ul></dd>
+判定與length之讀取見arrLenOf。</p></li></ul></dd>
     
 
     
     <dt class="tag-source">Source:</dt>
     <dd class="tag-source"><ul class="dummy"><li>
-        <a href="WClusterCheckMat.mjs.html">WClusterCheckMat.mjs</a>, <a href="WClusterCheckMat.mjs.html#line25">line 25</a>
+        <a href="WClusterCheckMat.mjs.html">WClusterCheckMat.mjs</a>, <a href="WClusterCheckMat.mjs.html#line79">line 79</a>
     </li></ul></dd>
     
 
@@ -16203,7 +16204,7 @@ Returns a fresh DistancePair.</p></li></ul></dd>
 <br class="clear">
 
 <footer>
-    Documentation generated by <a href="https://github.com/jsdoc3/jsdoc">JSDoc 4.0.5</a> on Tue Dec 29 2026 02:35:33 GMT+0800 (台北標準時間) using the <a href="https://github.com/clenemt/docdash">docdash</a> theme.
+    Documentation generated by <a href="https://github.com/jsdoc3/jsdoc">JSDoc 4.0.5</a> on Wed Dec 30 2026 10:08:55 GMT+0800 (台北標準時間) using the <a href="https://github.com/clenemt/docdash">docdash</a> theme.
 </footer>
 
 <script>prettyPrint();</script>

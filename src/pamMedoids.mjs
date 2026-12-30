@@ -21,22 +21,25 @@
 
 
 import iseint from 'wsemi/src/iseint.mjs'
+import chkValue from 'wsemi/src/chkValue.mjs'
 import getOptReader from 'wsemi/src/getOptReader.mjs'
 
 
 //檢查之共用: n 為正整數(數字或數字字串, 轉值後使用)
 function checkN(n) {
-    if (!iseint(n, { min: 1 })) {
-        throw new Error('invalid n: must be a positive integer')
+    let r = chkValue(n, 'N2', 'n', { int: true, min: 1 })
+    if (!r.ok) {
+        throw new Error(r.msg)
     }
-    return Number(n)
+    return Number(r.v)
 }
 
 
 //檢查之共用: funDist 為函數
 function checkFunDist(funDist) {
-    if (typeof funDist !== 'function') {
-        throw new Error('invalid funDist: must be a function')
+    let r = chkValue(funDist, 'F1', 'funDist')
+    if (!r.ok) {
+        throw new Error(r.msg)
     }
 }
 
