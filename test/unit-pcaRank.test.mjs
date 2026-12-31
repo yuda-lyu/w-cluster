@@ -223,6 +223,48 @@ describe('PCA: 秩少於所求之成分數時, 多出之成分記0(獨立參考:
         assert.equal(cnt, 6 * 400 * 4 * 3)
     })
 
+    it('另有獨立欄: 劃分同「先將各欄標準化之資料以usePCA為false分群」, 與未標準化者可不同', async function() {
+        //README Breaking changes: 成分數不少於獨立之欄數時, PCA只旋轉標準化後之資料; 標準化使各欄之權重相同, 故不同於以原資料分群
+        //期望值由本檔依定義自行標準化(stdOf)後算出; e-means之unusedThreshold之預設依降維後之維度而異, 故明給0(兩邊皆不復活)
+        let optOf = (mode, s, kNumber) => ({ mode, kNumber, seed: s, ...(mode === 'e-means' ? { unusedThreshold: 0 } : {}) })
+        let run = async (mat, opt) => partOf((await WCluster.cluster(mat, opt)).ginds)
+
+        //前兩欄相依, 第3欄獨立而數值甚大: 以原資料分群者由第3欄決定, 標準化後由相依之兩欄決定
+        let big = [[-1, -1, -100], [-1, -1, 100], [1, 1, -99], [1, 1, 101]]
+        for (let nCompNIPALS of [2, 3]) {
+            assert.equal(await run(big, { ...optOf('k-medoids', 1, 2), nCompNIPALS }), '[[0,1],[2,3]]')
+        }
+        assert.equal(await run(stdOf(big), { ...optOf('k-medoids', 1, 2), usePCA: false }), '[[0,1],[2,3]]')
+        assert.equal(await run(big, { ...optOf('k-medoids', 1, 2), usePCA: false }), '[[0,2],[1,3]]')
+
+        //兩群分明之隨機資料: 相依欄之組成與倍數各異, 獨立欄之大小各異
+        let cols = {
+            'a,100a,c': (a, c) => [a, 100 * a, c],
+            'a,-a,1.8a+32,c': (a, c) => [a, -a, 1.8 * a + 32, c],
+        }
+        let cnt = 0
+        let other = 0
+        for (let s = 0; s < 150; s++) {
+            let rnd = rngOf(s * 31 + 7)
+            let n = 8 + (s % 12)
+            let u = [1, 1000][s % 2]
+            let ps = Array.from({ length: n }, (_, i) => [(i % 2) * 50 + rnd() * 10, rnd() * u])
+            for (let [name, f] of Object.entries(cols)) {
+                let mat = ps.map(([a, c]) => f(a, c))
+                for (let nCompNIPALS of [2, 3]) {
+                    for (let mode of MODES) {
+                        let p = await run(mat, { ...optOf(mode, s, 2), nCompNIPALS })
+                        assert.equal(p, await run(stdOf(mat), { ...optOf(mode, s, 2), usePCA: false }), `${name} s=${s} nc=${nCompNIPALS} ${mode}`)
+                        other += p === await run(mat, { ...optOf(mode, s, 2), usePCA: false }) ? 0 : 1
+                        cnt += 1
+                    }
+                }
+            }
+        }
+        assert.equal(cnt, 150 * 2 * 2 * 3)
+        assert.ok(other > 100, `與未標準化者不同之案數 ${other}`) //前提: 資料足以分辨兩種比較對象
+    })
+
 })
 
 

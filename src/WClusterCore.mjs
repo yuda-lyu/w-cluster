@@ -173,11 +173,6 @@ async function WClusterCore(data, opt = {}) {
     //useMethod, 非'simple'者皆用'fasterPAM'(WClusterMat之既有判定)
     let useMethod = rd.enum('useMethod', 'fasterPAM', USE_METHODS)
 
-    //check, 'simple'(npm套件k-medoids)只收小於數據列數之kNumber: 於此先拒收, 因該套件以字串(非Error)拋出, 使用端取不到message
-    if (mode === 'k-medoids' && useMethod === 'simple' && kNumber >= n) {
-        throw new Error(`invalid opt.kNumber: must be less than the number of data rows when opt.useMethod is 'simple'`)
-    }
-
     //e-means專用選項(僅於mode為'e-means'時讀取, 其他mode不讀取以維持其行為不變; 由WClusterMat/WEmeans檢測, 非預期之輸入視為未給)
     //經rd.read讀取(只讀自有屬性、每鍵只讀一次、讀取拋錯者視為未給); debug、funLog以rd.debug、rd.funLog轉傳(使WEmeans之警告同出於本入口之opt.debug、opt.funLog)
     let optEmeans = {}
@@ -214,6 +209,11 @@ async function WClusterCore(data, opt = {}) {
         //checkMat, 數值矩陣之單一入口(與WCluster.PCA共用): 各列等長, 各格以isenum判定後以Number轉值(每格只讀一次); 無效即拒, 不改寫使用端之資料
         mat = checkMat(rows)
 
+    }
+
+    //check, 'simple'(npm套件k-medoids)只收小於數據列數之kNumber: 於此先拒收, 因該套件以字串(非Error)拋出, 使用端取不到message; 置於資料之檢查之後, 資料無效者先報資料之錯誤(與fasterPAM同)
+    if (mode === 'k-medoids' && useMethod === 'simple' && kNumber >= n) {
+        throw new Error(`invalid opt.kNumber: must be less than the number of data rows when opt.useMethod is 'simple'`)
     }
 
     //checkMaxAbs, e-means之絕對值上限以使用者給的原始格為準, 於PCA之前檢測(usePCA為true、false皆同)

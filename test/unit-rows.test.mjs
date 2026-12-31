@@ -324,4 +324,64 @@ describe('simple後端之kNumber須小於列數', function() {
         }
     })
 
+    it('資料無效而列數不多於kNumber(未給即為2)時: 先報資料之錯誤, 訊息與fasterPAM相同', async function() {
+        //README Breaking changes(晚於1.0.118): 使用者未給kNumber時不得報kNumber
+        let cases = [
+            [[null], 'invalid data[0]: must be an array'],
+            [[1], 'invalid data[0]: must be an array'],
+            [[[1, 2], { a: 1 }], 'data is not of the same type'],
+            [[[]], null],
+            [[[null]], 'invalid data[0][0]: must be a valid number'],
+            [[[1, 2], [1, NaN]], 'invalid data[1][1]: must be a valid number'],
+            [[[1, 2], [1]], 'invalid data[1]: must have the same length as data[0]'],
+            [[{}], 'data has no effective numeric column'],
+            [[{ a: 'x' }, { a: 'y' }], 'data has no effective numeric column'],
+        ]
+        let get = async (rows, opt) => {
+            try {
+                await WCluster.cluster(rows, { mode: 'k-medoids', ...opt })
+            }
+            catch (err) {
+                assert.ok(err instanceof Error)
+                return err.message
+            }
+            return null
+        }
+        for (let [rows, want] of cases) {
+            for (let ext of [{}, { kNumber: 1 }, { kNumber: rows.length }, { usePCA: false }]) {
+                let s = await get(rows, { ...ext, useMethod: 'simple' })
+                let f = await get(rows, { ...ext, useMethod: 'fasterPAM' })
+                let name = `${JSON.stringify(rows)} ${JSON.stringify(ext)}`
+                assert.ok(typeof s === 'string' && s.includes('data'), `${name}: ${s}`)
+                assert.strictEqual(s, f, name)
+                if (want !== null) {
+                    assert.strictEqual(s, want, name)
+                }
+            }
+
+            //明給之kNumber本身即超過列數者, 兩種方法皆先報kNumber(與資料是否有效無關)
+            for (let useMethod of ['simple', 'fasterPAM']) {
+                assert.strictEqual(await get(rows, { kNumber: 5, useMethod }), 'invalid opt.kNumber: must be an integer from 1 to the number of data rows')
+            }
+        }
+    })
+
+    it('資料有效者之訊息與先後不變: 僅1列未給kNumber仍報kNumber, 且先於降維之錯誤', async function() {
+        let get = async (rows, opt) => {
+            try {
+                await WCluster.cluster(rows, { mode: 'k-medoids', useMethod: 'simple', ...opt })
+            }
+            catch (err) {
+                return err.message
+            }
+            return null
+        }
+        for (let rows of [[[1, 2]], [{ a: 1, b: 2 }], [[1, 2], [3, 4]]]) {
+            assert.strictEqual(await get(rows, {}), msg)
+            assert.strictEqual(await get(rows, { usePCA: false }), msg)
+            assert.strictEqual(await get(rows, { nCompNIPALS: 3 }), msg)
+        }
+        assert.strictEqual(await get([[1, 2], [3, 4], [5, 7]], { nCompNIPALS: 3 }), 'invalid opt.nCompNIPALS: must be a positive integer not more than the dimension[2] of data')
+    })
+
 })

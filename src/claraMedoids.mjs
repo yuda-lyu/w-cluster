@@ -9,7 +9,7 @@
 // sampleSize ≥ n 時每組皆為全體之一個排列, 結果即全體之 PAM(點之次序不同, 同分時之取捨可能不同)。
 //
 // 注意:
-//   1) funDist(i, j) 只以 i ≠ j 呼叫(i、j 為原始索引), 須對稱、回傳非負之有限數(number), 否則拋錯。
+//   1) funDist(i, j) 只以 i ≠ j 呼叫(i、j 為原始索引)。距離須對稱: 不檢查, 不對稱時結果無意義。回傳須為非負之有限數(number), 否則拋錯。
 //   2) 每組之距離方陣占 8·sampleSize² 位元組(sampleSize = 3,000 約 72 MB); 指派全體需 n·k 次 funDist。
 
 
@@ -72,7 +72,7 @@ function uniformOf(seed) {
  * CLARA(抽樣版之 k-medoids):抽 nSamples 組各 sampleSize 個點之樣本(第 2 組起含當下最佳之中心)，各組以 PAM(BUILD + SWAP)求中心，再把全體指派到最近之中心，取全體之總距離最小之一組
  *
  * @param {Integer} n 輸入點數，須為正整數(數字或數字字串)
- * @param {Function} funDist 輸入距離函數 funDist(i, j)，i、j 為 0 至 n-1 之相異整數，回傳兩點之距離(非負之有限數，須對稱)；各點至自身之距離恆為 0
+ * @param {Function} funDist 輸入距離函數 funDist(i, j)，i、j 為 0 至 n-1 之相異整數，回傳兩點之距離；須對稱(不檢查，不對稱時結果無意義)；須為非負之有限數，否則拋錯；各點至自身之距離恆為 0
  * @param {Integer} k 輸入中心數，須為 1 至 n 之整數(數字或數字字串)
  * @param {Object} [opt={}] 輸入設定物件，須為一般物件；因含嚴格鍵 seed，非一般物件拒收
  * @param {Integer} [opt.seed] 輸入亂數種子，須為安全整數(數字或數字字串)，給定則結果可重現；給了而無效即拒(決定可重現性)；未給則用 Math.random

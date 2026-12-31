@@ -41,7 +41,9 @@ function genBinaryBlobs(G, m, D, active, flips, seed) {
         while (s.size < active) {
             s.add(Math.floor(rnd() * D))
         }
-        s.forEach((i) => { base[i] = 1 })
+        s.forEach((i) => {
+            base[i] = 1
+        })
         bases.push(base)
     }
     let data = []
