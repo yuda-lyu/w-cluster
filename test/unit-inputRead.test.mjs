@@ -11,8 +11,9 @@ import { claraMedoids } from '../src/claraMedoids.mjs'
 
 //規格來源(規則帳本 R-MAT-01、R-JB-01、R-PHI-01; README之輸入說明):
 //  1) 須為陣列之外層輸入(cluster與PCA之data、jaccardBitset與phiBitset之rows)以Array.isArray判定: 自設標籤之真陣列照收, 仿冒標籤之物件拒收
-//  2) 外層與各列之length各只讀一次且須為合法之陣列長度(0至2^32-1之整數), 不合者視為非陣列
+//  2) 外層與各列之length各只讀一次且須為合法之陣列長度(0至2^32-1之整數)並不小於實際長度(以wsemi arrLength讀取), 不合者視為非陣列
 //  3) 讀取列、列之length、各格時拋錯者, 一律為固定訊息, 不外露讀取所拋之訊息
+//  4) packBits(v)之v須為陣列或型別陣列: 字串、{ length }等類陣列拒收(晚於1.0.119)
 
 const SECRET = 'trap-message'
 const MODES = ['k-medoids', 'k-means', 'e-means']
@@ -146,6 +147,74 @@ describe('jaccardBitset、phiBitset: length須為合法之陣列長度且各只�
         assert.equal(await msgOf(() => packBits(trapArr([1, 0], '1'))), 'invalid v[1]: must be 0 or 1')
     })
 
+    it('packBits: 只收陣列與型別陣列; 字串與類陣列拒收(其元素皆為0、1者亦然)', async function() {
+        let args = (function() {
+            return arguments
+        })(1, 0, 1)
+        let bads = ['101', '', Object('101'), { length: 3, 0: 1, 1: 0, 2: 1 }, { length: 0 }, { length: 2, 0: 1, 1: 0, [Symbol.toStringTag]: 'Array' }, args, new DataView(new ArrayBuffer(3)), new ArrayBuffer(3), null, undefined, 3, {}]
+        for (let v of bads) {
+            assert.equal(await msgOf(() => packBits(v)), 'invalid v: must be an array', Object.prototype.toString.call(v))
+        }
+        for (let v of [[1, 0, 1], ['1', '0', '1'], Uint8Array.of(1, 0, 1), Float64Array.of(1, 0, 1), Buffer.from([1, 0, 1]), Object.freeze([1, 0, 1])]) {
+            assert.deepEqual(packBits(v), [5], Object.prototype.toString.call(v))
+        }
+        assert.deepEqual(packBits([]), [])
+        assert.deepEqual(packBits(new Uint8Array(0)), [])
+    })
+
+})
+
+
+describe('length小於實際長度(少報)者拒收, 不靜默略去其後之列或格', function() {
+
+    let mat = () => [[1, 2, 4], [1.5, 2.5, 3], [9, 3, 1], [9.5, 4, 2]]
+    let bits = () => [[1, 0, 1], [0, 1, 1]]
+
+    it('jaccardBitset、phiBitset、packBits', async function() {
+        for (let len of [0, 1]) {
+            for (let [name, f] of Object.entries(BITSETS)) {
+                assert.equal(await msgOf(() => f(lenArr(bits(), len))), 'invalid rows: must be an array', `${name} ${len}`)
+                assert.equal(await msgOf(() => f(bits().map((r) => lenArr(r, len)))), 'invalid rows[0]: must be an array', `${name} ${len}`)
+                assert.equal(await msgOf(() => f([bits()[0], lenArr(bits()[1], len)])), 'invalid rows[1]: must be an array', `${name} ${len}`)
+            }
+            assert.equal(await msgOf(() => packBits(lenArr([1, 0, 1], len))), 'invalid v: must be an array', String(len))
+        }
+    })
+
+    it('cluster(三種mode)、PCA', async function() {
+        for (let len of [0, 2]) {
+            assert.equal(await msgOf(() => WCluster.PCA(lenArr(mat(), len))), 'data is not eff. array', String(len))
+            assert.equal(await msgOf(() => WCluster.PCA(mat().map((r) => lenArr(r, len)))), 'invalid data[0]: must be an array', String(len))
+            for (let mode of MODES) {
+                let run = (data) => msgOf(() => WCluster.cluster(data, { mode, kNumber: 1, seed: 1, usePCA: false }))
+                assert.equal(await run(lenArr(mat(), len)), 'data is not eff. array', `${mode} ${len}`)
+                assert.equal(await run(mat().map((r) => lenArr(r, len))), 'invalid data[0]: must be an array', `${mode} ${len}`)
+            }
+            assert.equal(await msgOf(() => WCluster.cluster(lenArr([{ a: 1 }, { a: 2 }, { a: 9 }], len), { kNumber: 1 })), 'data is not eff. array', String(len))
+        }
+    })
+
+    it('照實回報之代理物件、大於實際長度(多報)者: 前者照算, 後者於取不到之列或格拒收', async function() {
+        for (let [name, f] of Object.entries(BITSETS)) {
+            assert.deepEqual(f(lenArr(bits().map((r) => lenArr(r, 3)), 2)).data, f(bits()).data, name)
+            assert.equal(await msgOf(() => f(lenArr(bits(), 3))), 'invalid rows[2]: must be an array', name)
+            assert.equal(await msgOf(() => f(bits().map((r) => lenArr(r, 4)))), 'invalid rows[0][3]: must be 0 or 1', name)
+        }
+        assert.deepEqual(await WCluster.PCA(lenArr(mat(), 4)), await WCluster.PCA(mat()))
+        assert.equal(await msgOf(() => WCluster.PCA(lenArr(mat(), 5))), 'invalid data[4]: must be an array')
+        assert.equal(await msgOf(() => packBits(lenArr([1, 0], 3))), 'invalid v[2]: must be 0 or 1')
+    })
+
+    it('型別陣列之列以其實際長度計, 不受自訂之length屬性影響; 型別陣列不得為外層', async function() {
+        let own = (len) => Object.defineProperty(Uint8Array.of(1, 0, 1), 'length', { value: len })
+        for (let [name, f] of Object.entries(BITSETS)) {
+            assert.deepEqual(f([own(1), [0, 1, 1]]).data, f(bits()).data, name)
+            assert.equal(await msgOf(() => f(Uint8Array.of(1, 0))), 'invalid rows: must be an array', name)
+        }
+        assert.equal(await msgOf(() => WCluster.PCA(Uint8Array.of(1, 0))), 'data is not eff. array')
+        assert.equal(await msgOf(() => WCluster.cluster(Uint8Array.of(1, 0), { kNumber: 1 })), 'data is not eff. array')
+    })
+
 })
 
 
@@ -243,6 +312,17 @@ describe('輸入判定之接線守門(原始碼掃描)', function() {
         assert.ok(files.length >= 12, `掃描檔數 ${files.length}`)
         assert.deepEqual(hits(/\bfunction arrLenOf\(/g), ['WClusterCheckMat.mjs'])
         assert.deepEqual(hits(/\bfunction rowOf\(/g), ['WClusterCheckMat.mjs'])
+    })
+
+    it('長度一律以wsemi arrLength讀取, 不自寫', function() {
+        assert.deepEqual(hits(/\barrLength\(/g), ['WClusterCheckMat.mjs', 'WClusterCheckMat.mjs', 'jaccardBitset.mjs'])
+        assert.deepEqual(hits(/\b(lenOf|isArrLen|ARR_LEN_MAX)\b/g), [])
+        assert.equal((fs.readFileSync(path.join(dir, 'WClusterCheckMat.mjs'), 'utf8').match(/import arrLength from 'wsemi\/src\/arrLength\.mjs'/g) || []).length, 1)
+    })
+
+    it('不重複抽樣以wsemi randomIntsNdpRange取得, 不自寫', function() {
+        assert.deepEqual(hits(/\brandomIntsNdpRange\(/g), ['claraMedoids.mjs', 'claraMedoids.mjs'])
+        assert.deepEqual(hits(/\bsampleWithout\b/g), [])
     })
 
     it('外層輸入一律經arrLenOf(Array.isArray); isarr只用於cluster之列之種類判定', function() {

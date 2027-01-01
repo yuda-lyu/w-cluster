@@ -58,7 +58,7 @@ function phiOfCounts(N, n11, n1, n2) {
  */
 function phiBitset(rows) {
     let n = arrLenOf(rows)
-    if (n < 0) {
+    if (n === null) {
         throw new Error('invalid rows: must be an array')
     }
     let N = 0

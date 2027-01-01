@@ -2,7 +2,7 @@
 // 再把全體指派到最近之中心, 取全體之總距離最小之一組。距離方陣只建於樣本(sampleSize²), 適用於 n 大而 PAM 之 n² 方陣過大者。
 //
 // 抽樣:
-//   第 1 組: 由 0 ~ n-1 不重複抽 sampleSize 個(部分 Fisher–Yates: 第 i 次 j = i + floor(r·(n − i)), 交換 i、j)。
+//   第 1 組: 由 0 ~ n-1 不重複抽 sampleSize 個(wsemi randomIntsNdpRange 之 opt.random, 部分 Fisher–Yates: 第 i 次 j = i + floor(r·(n − i)), 交換 i、j)。
 //   第 2 組起: 當下最佳之中心 + 0 ~ n-1 之隨機排列(Fisher–Yates 全排)中略過中心之前若干個, 補足 sampleSize 個(Kaufman & Rousseeuw 之作法: 樣本含當下最佳之中心)。
 //   亂數: opt.seed 給定時以 mulberry32(makeRng, 與本套件之 e-means 同一產生器)之 32 位元輸出 ÷ 2^32 為 [0, 1) 之均勻數 r, 可重現; 未給則用 Math.random(不可重現)。
 // 指派: 各點歸於距離最近之中心(中心自身記 0, 同距取中心於 medoids 之位置小者); 總距離最小者勝(嚴格較小, 同分取先抽到者)。
@@ -14,24 +14,9 @@
 
 
 import getOptReader from 'wsemi/src/getOptReader.mjs'
+import randomIntsNdpRange from 'wsemi/src/randomIntsNdpRange.mjs'
 import { makeRng } from './WClusterUtil.mjs'
 import { pamCore, distMatrixOf, distOf, checkN, checkFunDist, checkK, readPamOpt, MSG_SUM } from './pamMedoids.mjs'
-
-
-//sampleWithout, 由 [0, n) 不重複抽 m 個(部分 Fisher–Yates; m = n 時為全排列)
-function sampleWithout(n, m, rand) {
-    let a = new Int32Array(n)
-    for (let i = 0; i < n; i++) {
-        a[i] = i
-    }
-    for (let i = 0; i < m; i++) {
-        let j = i + Math.floor(rand() * (n - i))
-        let t = a[i]
-        a[i] = a[j]
-        a[j] = t
-    }
-    return a.slice(0, m)
-}
 
 
 //assignAll, 全體各點指派到最近之中心(中心自身記 0; 同距取 meds 之位置小者); 回傳 { assign(Int32Array), cost }
@@ -111,12 +96,12 @@ function claraMedoids(n, funDist, k, opt = {}) {
     for (let t = 0; t < nSamples; t++) {
         let pick
         if (best === null) {
-            pick = Array.from(sampleWithout(n, size, rand))
+            pick = randomIntsNdpRange(0, n - 1, size, { random: rand })
         }
         else {
             let inSet = new Set(best.meds)
             pick = best.meds.slice()
-            let rest = sampleWithout(n, n, rand)
+            let rest = randomIntsNdpRange(0, n - 1, n, { random: rand })
             for (let q = 0; q < rest.length && pick.length < size; q++) {
                 if (!inSet.has(rest[q])) {
                     pick.push(rest[q])
@@ -137,5 +122,5 @@ function claraMedoids(n, funDist, k, opt = {}) {
 }
 
 
-export { claraMedoids, sampleWithout, assignAll, uniformOf }
+export { claraMedoids, assignAll, uniformOf }
 export default claraMedoids

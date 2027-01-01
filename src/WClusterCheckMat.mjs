@@ -1,51 +1,29 @@
 import isenum from 'wsemi/src/isenum.mjs'
 import isArrOrTypedArr from 'wsemi/src/isArrOrTypedArr.mjs'
+import arrLength from 'wsemi/src/arrLength.mjs'
 
 
-//ARR_LEN_MAX, 陣列長度之上限(2^32 - 1)
-const ARR_LEN_MAX = 4294967295
+//長度一律以wsemi arrLength讀取(只讀一次): 取不得可用之長度者(非陣列與型別陣列, 或Proxy回報字串、小數、少於實際之長度等, 使配置與走訪失準而略過格值檢測或靜默略去其後之列)為null
+//  各站點以 === null 判定, 不以大小比較(null >= 0為真, null < 0為假)
 
 
-//isArrLen, 是否為合法之陣列長度(非負整數且不大於2^32 - 1; 字串、小數、負數、NaN、Infinity皆否)
-function isArrLen(v) {
-    return Number.isInteger(v) && v >= 0 && v <= ARR_LEN_MAX
-}
-
-
-//lenOf, 讀取v之length(只讀一次): 非合法之陣列長度(Proxy等可回報字串或非整數之length, 使配置與走訪失準而略過格值檢測)或讀取拋錯者為-1
-function lenOf(v) {
-    try {
-        let n = v.length
-        return isArrLen(n) ? n : -1
-    }
-    catch (err) {
-        return -1
-    }
-}
-
-
-//arrLenOf, 須為陣列之外層輸入(cluster、PCA之data, jaccardBitset、phiBitset之rows)之長度, 非陣列者為-1(各入口自行組拒收訊息)
-//  以Array.isArray判定, 不看Symbol.toStringTag: 自設標籤之真陣列照收, 仿冒標籤之物件拒收; 判定時拋錯者(已撤銷之Proxy)同為-1
+//arrLenOf, 須為陣列之外層輸入(cluster、PCA之data, jaccardBitset、phiBitset之rows)之長度, 非陣列者為null(各入口自行組拒收訊息)
+//  不看Symbol.toStringTag: 自設標籤之真陣列照收, 仿冒標籤之物件拒收; 型別陣列亦為null(其元素為數字, 不能為列)
 function arrLenOf(v) {
-    try {
-        return Array.isArray(v) ? lenOf(v) : -1
-    }
-    catch (err) {
-        return -1
-    }
+    return ArrayBuffer.isView(v) ? null : arrLength(v)
 }
 
 
-//rowOf, 取rows之第i列與其長度(列與其length各只讀一次): 須為陣列或型別陣列且length合法, d非null時長度另須為d; 不合或讀取拋錯者以固定訊息拒收(只帶位置, name為該輸入之參數名)
+//rowOf, 取rows之第i列與其長度(列與其length各只讀一次): 須為陣列或型別陣列且取得可用之長度, d非null時長度另須為d; 不合或讀取拋錯者以固定訊息拒收(只帶位置, name為該輸入之參數名)
 function rowOf(rows, i, d, name) {
     let row = null
-    let len = -1
+    let len = null
     try {
         row = rows[i]
-        len = isArrOrTypedArr(row) ? lenOf(row) : -1
+        len = isArrOrTypedArr(row) ? arrLength(row) : null
     }
-    catch (err) {} //讀取拋錯者len仍為-1, 於下拒收
-    if (len < 0) {
+    catch (err) {} //讀取拋錯者len仍為null, 於下拒收
+    if (len === null) {
         throw new Error(`invalid ${name}[${i}]: must be an array`)
     }
     if (d !== null && len !== d) {
@@ -78,7 +56,7 @@ function numAt(row, k) {
  */
 function rowCountOf(data) {
     let n = arrLenOf(data)
-    if (n < 1) {
+    if (n === null || n === 0) {
         throw new Error('data is not eff. array')
     }
     return n
@@ -139,5 +117,5 @@ function checkMat(data) {
 }
 
 
-export { rowCountOf, arrLenOf, lenOf, rowOf, numAt }
+export { rowCountOf, arrLenOf, rowOf, numAt }
 export default checkMat

@@ -18,11 +18,12 @@
 //      轉換後之值才使用, 故 '0' 為 0 位元、不再因為是非空字串而被當成 1)。布林(true/false 不當 1/0)、null、undefined、NaN、其他數值(2、0.5)與
 //      非數字字串('x'、'')一律拋錯, 訊息只帶位置不帶輸入值(如 invalid rows[0][2]: must be 0 or 1)。
 //   5) 列之形狀(同 phiBitset): rows 非陣列拋 invalid rows: must be an array; 某列非陣列或型別陣列(如字串、null)拋 invalid rows[i]: must be an array;
-//      列長與首列不同拋 invalid rows[i]: must have the same length as rows[0]。packBits(v) 只收單一列, 不檢測列之型別, 其 length 非合法之陣列長度者拋 invalid v: must be an array。
-//   6) rows 與各列之 length、各列、各元素皆只讀一次; 讀取時拋錯者視同不符(同上列各訊息), 不外露讀取所拋之訊息。
+//      列長與首列不同拋 invalid rows[i]: must have the same length as rows[0]。packBits(v) 只收單一列, 非陣列或型別陣列(如字串、{ length } 物件)拋 invalid v: must be an array。
+//   6) rows 與各列之 length、各列、各元素皆只讀一次; 讀取時拋錯, 或 length 非合法之陣列長度或小於實際長度(Proxy 可如此回報)者視同不符(同上列各訊息), 不外露讀取所拋之訊息。
 
 
-import { arrLenOf, lenOf, rowOf, numAt } from './WClusterCheckMat.mjs'
+import arrLength from 'wsemi/src/arrLength.mjs'
+import { arrLenOf, rowOf, numAt } from './WClusterCheckMat.mjs'
 
 
 //把單一 0/1 列(長度 len, 已檢測)打包成 plain Array(每元素為一個 32-bit word), ri 為該列於 rows 之索引(僅供錯誤訊息; null 時訊息以 v 稱呼該列)。
@@ -43,10 +44,10 @@ function packRow(v, len, ri) {
 }
 
 
-//把單一 0/1 陣列打包成 plain Array(每元素為一個 32-bit word); 元素須為 0 或 1(見注意 4)。
+//把單一 0/1 陣列或型別陣列打包成 plain Array(每元素為一個 32-bit word); 元素須為 0 或 1(見注意 4、5)。
 function packBits(v) {
-    let len = lenOf(v)
-    if (len < 0) {
+    let len = arrLength(v)
+    if (len === null) {
         throw new Error('invalid v: must be an array')
     }
     return packRow(v, len, null)
@@ -79,7 +80,7 @@ function jaccardBits(wa, wb) {
 //  rows 須為陣列(可為空陣列), 各列須為陣列或型別陣列且等長, 各列之元素須為 0 或 1(數字或數字字串), 否則拋錯(見注意 4、5); 逐列檢測, 先遇到者先拋。
 function jaccardBitset(rows) {
     let n = arrLenOf(rows)
-    if (n < 0) {
+    if (n === null) {
         throw new Error('invalid rows: must be an array')
     }
     let N = null

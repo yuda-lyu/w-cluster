@@ -478,6 +478,13 @@ console.log(rc.ginds)
 
 ## Breaking changes
 
+#### Later than 1.0.119: `packBits` of strings and array-like objects, unusual `length` values
+Plain arrays and typed arrays give the same results as before, bit for bit. What changes:
+- **`packBits(v)`** accepts only an array or a typed array, like the rows of `jaccardBitset`; anything else is rejected with `invalid v: must be an array`. Before, a string such as `'0101'` and an object with a `length` were read element by element. What to do: give an array (`[...'0101']`, `Array.from(obj)`).
+- **A `Proxy` of an array whose `length` is less than the number of elements it holds** is rejected like something that is not an array (`data is not eff. array`, `invalid rows: must be an array`, `invalid data[i]: must be an array`, `invalid rows[i]: must be an array`, `invalid v: must be an array`), and so is one that throws when the property descriptor of `length` is read. Before, the rows or cells after that `length` were left out without any error.
+- **A row that is not an array but carries the tag `Array`** (its own `Symbol.toStringTag`) is rejected with `invalid data[i]: must be an array` or `invalid rows[i]: must be an array`. Before, it was read like an array.
+- **A typed array with its own `length` property** is read with its real length; before, the property was used.
+
 #### Later than 1.0.118: invalid data with `useMethod: 'simple'`
 - **`mode: 'k-medoids'` with `useMethod: 'simple'`**: when `data` is invalid (for example `[null]`), the promise is now rejected with the message about `data`, the same one as with the default `useMethod: 'fasterPAM'` (for `[null]`: `invalid data[0]: must be an array`). Before, when the number of rows was not more than `kNumber` (default 2), the message was `invalid opt.kNumber: must be less than the number of data rows when opt.useMethod is 'simple'`, even when `kNumber` was not given. Valid data give the same results and the same messages as before. What to do: nothing, unless you compare the message.
 
